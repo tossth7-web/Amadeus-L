@@ -260,6 +260,10 @@
     }
     if (installCmd) installCmd.textContent = data.cmd;
     if (copyBtn) copyBtn.textContent = "Copy";
+
+    // Visitor counter: label clicks with the selected system
+    if (installBtn) installBtn.dataset.goatcounterClick = `install-button-${key}`;
+    if (copyBtn) copyBtn.dataset.goatcounterClick = `copy-command-${key}`;
   }
 
   document.querySelectorAll("[data-os]").forEach((btn) => {

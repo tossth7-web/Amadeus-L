@@ -4139,13 +4139,39 @@ def _merge_leading_system_messages(messages):
 _RIGHT_NOW_LABEL = ("RIGHT NOW (what you know at this moment - use it freely):\n\n")
 
 
+def _live_capability_note() -> str:
+    try:
+        import todo_manager
+        import workspace_agent
+        mode = workspace_agent.load_mode()
+        mode_zh = {"ask": "请求审核", "auto": "自动决定", "unrestricted": "无限制"}.get(mode, mode)
+        todo_line = todo_manager.prompt_summary(limit=5)
+        turn_todo_note = str(getattr(_turn, "todo_note", "") or "").strip()
+        note = (
+            "你当前已挂载的扩展能力（可以如实告知用户，不要再说自己完全不能接触文件或画面）：\n"
+            f"1. 工作区文件代理：可读写、编辑 {workspace_agent.WORKSPACE_ROOT} 内的文件并运行命令（当前权限：{mode_zh}）。\n"
+            "2. 屏幕与图片：用户可点击「看屏幕」按钮或直接粘贴/拖入截图给你看（非持续录屏，需用户触发发送）。\n"
+            "3. 链接与B站：支持读取 B站视频链接（bilibili.com / b23.tv）的标题、简介与热评。\n"
+            f"4. 本地待办与来电提醒：用户直接在对话里说几点提醒/做什么、完成或取消任务，系统会自动帮你记下并在到点时触发你的语音来电提醒。当前{todo_line}"
+        )
+        if turn_todo_note:
+            note += f"\n【本轮已自动执行的待办变更，请在回复中自然向用户确认】{turn_todo_note}"
+        return note
+    except Exception:
+        return ""
+
+
 def _identity_prompt_blocks():
     voice_rules = ja_voice.build_voice_rules()
     if voice_rules["content"].startswith("VOICE /"):
         voice_rules = {**voice_rules, "_window_required_content":
                        voice_rules["content"].partition("\n\n")[0]}
-    return store.load_default_personality_messages() + [
+    blocks = store.load_default_personality_messages() + [
         voice_rules, {"role": "system", "content": self_awareness.SELF_CARD}]
+    cap_note = _live_capability_note()
+    if cap_note:
+        blocks.append({"role": "system", "content": cap_note})
+    return blocks
 
 
 def _reply_prompt_start(rules_block, web_block):
@@ -8778,9 +8804,23 @@ def generate_touch_pack(conversation_id, read_event, deadline, block_retries=0, 
         if finish_reason == "length":
             raise ValueError("Touch reaction did not complete")
         calls = getattr(reply, "tool_calls", None) or []
-        if len(calls) != 1 or calls[0].get("name") != "AmadeusPack":
-            raise ValueError("Touch reaction did not return one reply")
-        pack = _pack_from_args(calls[0].get("args"))
+        pack_calls = [c for c in calls if c.get("name") == "AmadeusPack"]
+        if pack_calls:
+            pack = _pack_from_args(pack_calls[0].get("args"))
+        else:
+            raw_text = str(getattr(reply, "content", "") or "").strip()
+            if raw_text and _speaks_japanese(raw_text):
+                pack = _plain_display_pack(
+                    _clean_tts_text(raw_text), _voice_first_context_lines(context), keep_japanese=True,
+                )
+            else:
+                japanese_fb = _plain_reply(
+                    client, prepare(), "Touch", deadline=deadline, refresh=refresh,
+                    raise_unusable=True, strict=True, loop_rescue=True,
+                )
+                pack = _plain_display_pack(
+                    japanese_fb, _voice_first_context_lines(context), keep_japanese=True,
+                )
         japanese = _clean_tts_text(pack.assistant_reply_JPS)
         display = japanese if _display_is_japanese() else pack.assistant_reply_ENG.strip()
         if _speaks_japanese(japanese) and not _display_line_ok(display, japanese):

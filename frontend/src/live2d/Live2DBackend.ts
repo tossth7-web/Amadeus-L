@@ -6,6 +6,7 @@ import { clamp, emotionDimensions } from "../avatar/emotionDims";
 import { REST_POSE } from "../avatar/microLife";
 import { isKnownCueId } from "../avatar/ratings";
 import { KurisuController } from "./KurisuController";
+import { ExpressiveOverlay } from "./ExpressiveOverlay";
 
 // TUNABLES
 const TUNABLES = {
@@ -259,6 +260,7 @@ export class Live2DBackend implements AvatarBackend<Surface> {
   private controller?: KurisuController;
   private caps = live2dCapabilities([]);
   private overlay = new Live2DOverlay();
+  private expressive = new ExpressiveOverlay();
   private state?: ResolvedState;
   private pulse?: FacePulse;
   private motionRating?: Rating;
@@ -266,8 +268,10 @@ export class Live2DBackend implements AvatarBackend<Surface> {
 
   async init({ canvas, frame }: Surface): Promise<void> {
     this.destroy();
+    this.expressive.attach(canvas);
     const controller = new KurisuController(canvas, TUNABLES.modelPath, frame, (model, priority, dt) => {
       if (this.state) this.overlay.apply(model, priority, dt, this.state, this.pulse);
+      this.expressive.apply(model, priority, dt, this.state?.channels.speech?.speaking === true);
     }, (ids) => { this.caps = live2dCapabilities(ids); });
     this.controller = controller;
     await controller.initialize();
@@ -278,6 +282,7 @@ export class Live2DBackend implements AvatarBackend<Surface> {
     this.controller = undefined;
     this.caps = live2dCapabilities([]);
     this.overlay.reset();
+    this.expressive.detach();
     this.pulse = undefined;
     this.motionRating = undefined;
     this.state = undefined;

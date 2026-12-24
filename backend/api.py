@@ -1344,6 +1344,50 @@ def _request_turn(content, conv, *, request_id=None, existing_user_id=None):
         started = timing.now()
         timing.start_reports()
 
+        # Seamless natural-language reminder/todo understanding in normal chat
+        todo_note = ""
+        if existing_user_id is None and not attachment_ids:
+            try:
+                import todo_manager
+                todo_note = todo_manager.maybe_extract_from_chat(user_input) or ""
+            except Exception as exc:
+                print("[TodoManager] extract failed:", repr(exc))
+            try:
+                import proactive_engine
+                proactive_engine.mark_user_activity()
+            except Exception:
+                pass
+            try:
+                import open_loops
+                open_loops.maybe_extract_async(user_input)
+            except Exception as exc:
+                print("[OpenLoops] dispatch failed:", repr(exc))
+        chat._turn.todo_note = todo_note
+
+        # Seamless Workspace Agent hook: run file/command tasks right inside the normal chat
+        if existing_user_id is None and not attachment_ids:
+            try:
+                import workspace_agent
+                if workspace_agent.is_workspace_intent(user_input):
+                    u_id = memory.append_message(
+                        "user", user_input, conversation_id=conv,
+                        client=_request_client(content), request_id=request_id,
+                    )
+                    res = workspace_agent.start_task(user_input, conversation_id=conv, user_id=u_id)
+                    reply_text = workspace_agent.format_result_for_chat(res)
+                    a_id = memory.append_message(
+                        "assistant", reply_text, conversation_id=conv,
+                        japanese="", reply_to=u_id,
+                    )
+                    payload = _reply_payload(conv, u_id, a_id, reply_text, "")
+                    if live:
+                        def _ws_stream():
+                            yield _sse({"phase": "reply", **payload})
+                        return _sse_response(_ws_stream())
+                    return jsonify(payload)
+            except Exception as exc:
+                print("[WorkspaceAgent] normal chat hook failed:", repr(exc))
+
         web_on = bool(chat.store.load_web_access())
         single_call_cloud = (
             not web_on
@@ -3861,6 +3905,7 @@ def greet_conversation(conversation_id):
     })
 
 
+
 # pre: the conversation exists and is the one the user is looking at; the
 #      configured model is servable
 # post: the user poked her (the Poke button or a tap on her shoulders): she
@@ -3901,6 +3946,7 @@ def poke_conversation(conversation_id):
         "assistant_id": assistant_id,
         "conversation_id": conv_id,
     })
+
 
 
 # pre: message_id is her latest visible line and a generated greeting
@@ -3954,3 +4000,909 @@ def regenerate_greeting_route(message_id):
         "assistant_id": assistant_id,
         "conversation_id": conv_id,
     })
+
+@application.route("/amadeus_profile", methods=["GET"])
+def amadeus_get_user_profile():
+    try:
+        import user_profile
+        user_profile.maybe_auto_refresh()
+        return jsonify(user_profile.load_profile())
+    except Exception as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 500
+
+
+@application.route("/amadeus_profile/save", methods=["POST"])
+def amadeus_save_user_profile():
+    try:
+        import user_profile
+        body = request.get_json(silent=True) or {}
+        return jsonify(user_profile.save_profile(body))
+    except Exception as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 500
+
+
+@application.route("/amadeus_profile/refresh", methods=["POST"])
+def amadeus_refresh_user_profile():
+    try:
+        import user_profile
+        return jsonify(user_profile.refresh_profile())
+    except ValueError as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 400
+    except Exception as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 500
+
+
+@application.route("/amadeus_call", methods=["POST"])
+def amadeus_incoming_call():
+    try:
+        import amadeus_call
+        body = request.get_json(silent=True) or {}
+        reason = str(body.get("reason") or "random").strip()
+        note = str(body.get("note") or "").strip()
+        return jsonify(amadeus_call.generate_call(reason=reason, note=note))
+    except Exception as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 500
+
+
+@application.route("/amadeus_agent/status", methods=["GET"])
+def amadeus_agent_status():
+    try:
+        import workspace_agent
+        return jsonify(workspace_agent.get_status())
+    except Exception as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 500
+
+
+@application.route("/amadeus_agent/mode", methods=["POST"])
+def amadeus_agent_mode():
+    try:
+        import workspace_agent
+        body = request.get_json(silent=True) or {}
+        mode = workspace_agent.save_mode(body.get("mode", "ask"))
+        return jsonify({"ok": True, "mode": mode})
+    except ValueError as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 400
+    except Exception as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 500
+
+
+@application.route("/amadeus_agent/run", methods=["POST"])
+def amadeus_agent_run():
+    try:
+        import workspace_agent
+        body = request.get_json(silent=True) or {}
+        return jsonify(workspace_agent.start_task(str(body.get("task") or "")))
+    except ValueError as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 400
+    except Exception as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 500
+
+
+@application.route("/amadeus_agent/approve", methods=["POST"])
+def amadeus_agent_approve():
+    try:
+        import workspace_agent
+        body = request.get_json(silent=True) or {}
+        sid = str(body.get("session_id") or "")
+        decision = str(body.get("decision") or "reject")
+        sess = workspace_agent._SESSIONS.get(sid) or {}
+        conv_id = sess.get("conversation_id")
+        u_id = sess.get("user_id")
+        res = workspace_agent.resolve_approval(sid, decision)
+        if conv_id is not None:
+            reply_text = workspace_agent.format_result_for_chat(res)
+            memory.append_message(
+                "assistant", reply_text, conversation_id=conv_id,
+                japanese="", reply_to=u_id,
+            )
+        return jsonify(res)
+    except KeyError as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 404
+    except Exception as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 500
+
+
+@application.route("/amadeus_agent/pending", methods=["GET"])
+def amadeus_agent_pending():
+    try:
+        import workspace_agent
+        return jsonify(workspace_agent.get_pending_approval())
+    except Exception as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 500
+
+
+@application.route("/amadeus_agent/open_folder", methods=["POST"])
+def amadeus_agent_open_folder():
+    try:
+        import os
+        import workspace_agent
+        workspace_agent.WORKSPACE_ROOT.mkdir(parents=True, exist_ok=True)
+        os.startfile(str(workspace_agent.WORKSPACE_ROOT))
+        return jsonify({"ok": True})
+    except Exception as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 500
+
+
+# ---------------- Local Todo & Reminder Manager ----------------
+@application.route("/amadeus_todo", methods=["GET"])
+def amadeus_todo_list():
+    try:
+        import todo_manager
+        return jsonify({"ok": True, "items": todo_manager.list_todos()})
+    except Exception as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 500
+
+
+@application.route("/amadeus_todo", methods=["POST"])
+def amadeus_todo_add():
+    try:
+        import todo_manager
+        body = request.get_json(silent=True) or {}
+        item = todo_manager.add_todo(
+            str(body.get("title") or ""),
+            str(body.get("due_at") or ""),
+        )
+        return jsonify({"ok": True, "item": item, "items": todo_manager.list_todos()})
+    except ValueError as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 400
+    except Exception as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 500
+
+
+@application.route("/amadeus_todo/toggle", methods=["POST"])
+def amadeus_todo_toggle():
+    try:
+        import todo_manager
+        body = request.get_json(silent=True) or {}
+        done = body.get("done")
+        item = todo_manager.toggle_todo(str(body.get("id") or ""), None if done is None else bool(done))
+        return jsonify({"ok": True, "item": item, "items": todo_manager.list_todos()})
+    except KeyError as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 404
+    except Exception as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 500
+
+
+@application.route("/amadeus_todo/delete", methods=["POST"])
+def amadeus_todo_delete():
+    try:
+        import todo_manager
+        body = request.get_json(silent=True) or {}
+        todo_manager.delete_todo(str(body.get("id") or ""))
+        return jsonify({"ok": True, "items": todo_manager.list_todos()})
+    except KeyError as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 404
+    except Exception as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 500
+
+
+@application.route("/amadeus_todo/due", methods=["GET"])
+def amadeus_todo_due():
+    try:
+        import todo_manager
+        return jsonify({"ok": True, "due": todo_manager.pop_due_todos()})
+    except Exception as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 500
+
+
+# ---------------- One-Click Data Backup ----------------
+_BACKUP_DIR = Path(memory.DATA_DIR).resolve().parent.parent.parent / "backups"
+
+
+def _list_backup_files():
+    if not _BACKUP_DIR.exists():
+        return []
+    out = []
+    for p in sorted(_BACKUP_DIR.glob("amadeus-data-*.zip"), key=lambda x: x.stat().st_mtime, reverse=True)[:15]:
+        st = p.stat()
+        out.append({
+            "name": p.name,
+            "size": st.st_size,
+            "created_at": time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(st.st_mtime)),
+        })
+    return out
+
+
+@application.route("/amadeus_backup/list", methods=["GET"])
+def amadeus_backup_list():
+    try:
+        import auto_backup
+        return jsonify({"ok": True, "dir": str(auto_backup.BACKUP_DIR), "backups": auto_backup.list_backups()})
+    except Exception as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 500
+
+
+@application.route("/amadeus_backup", methods=["POST"])
+def amadeus_backup_create():
+    try:
+        import auto_backup
+        return jsonify(auto_backup.create_backup(prune=True, keep=auto_backup.MAX_KEEP))
+    except Exception as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 500
+
+
+@application.route("/amadeus_backup/open_folder", methods=["POST"])
+def amadeus_backup_open_folder():
+    try:
+        import os
+        _BACKUP_DIR.mkdir(parents=True, exist_ok=True)
+        os.startfile(str(_BACKUP_DIR))
+        return jsonify({"ok": True})
+    except Exception as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 500
+
+
+# ---------------- Local CPU ASR (Microphone Input, 0 VRAM) ----------------
+@application.route("/amadeus_asr/status", methods=["GET"])
+def amadeus_asr_status():
+    try:
+        import local_asr
+        return jsonify(local_asr.status())
+    except Exception as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 500
+
+
+@application.route("/amadeus_asr/transcribe", methods=["POST"])
+def amadeus_asr_transcribe():
+    try:
+        import local_asr
+        f = request.files.get("audio")
+        if f is None:
+            return jsonify({"ok": False, "error": "缺少音频文件字段 audio"}), 400
+        ext = Path(f.filename or "mic.webm").suffix or ".webm"
+        lang = str(request.form.get("language") or "zh").strip()
+        data = f.read()
+        return jsonify(local_asr.transcribe_audio_bytes(data, ext=ext, language=lang))
+    except ValueError as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 400
+    except Exception as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 500
+
+
+# ---------------- Daily Morning Briefing & Evening Recap ----------------
+@application.route("/amadeus_briefing/check", methods=["GET"])
+def amadeus_briefing_check():
+    try:
+        import daily_briefing
+        return jsonify(daily_briefing.check_due())
+    except Exception as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 500
+
+
+@application.route("/amadeus_briefing/generate", methods=["POST"])
+def amadeus_briefing_generate():
+    try:
+        import daily_briefing
+        body = request.get_json(silent=True) or {}
+        kind = str(body.get("kind") or "morning").strip()
+        mark = bool(body.get("mark_sent", True))
+        return jsonify(daily_briefing.generate_briefing(kind=kind, mark_sent=mark))
+    except Exception as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 500
+
+
+# ---------------- Native Windows Desktop Toast Notification ----------------
+@application.route("/amadeus_notify", methods=["POST"])
+def amadeus_notify():
+    try:
+        import html
+        import subprocess
+        body = request.get_json(silent=True) or {}
+        title = html.escape(str(body.get("title") or "Amadeus — 牧濑红莉栖")[:80])
+        message = html.escape(str(body.get("body") or "有一条来自 Amadeus 的来电提醒。")[:200])
+        # Built-in Windows 10/11 Toast notification using registered PowerShell AppId
+        # (unregistered AppIds like "Amadeus" are silently dropped by Windows 10/11).
+        ps_script = f"""
+$ErrorActionPreference = 'Stop'
+[Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] | Out-Null
+[Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom.XmlDocument, ContentType = WindowsRuntime] | Out-Null
+$xml = New-Object Windows.Data.Xml.Dom.XmlDocument
+$template = @"
+<toast duration="long">
+  <visual>
+    <binding template="ToastGeneric">
+      <text>{title}</text>
+      <text>{message}</text>
+    </binding>
+  </visual>
+  <audio src="ms-winsoundevent:Notification.Reminder" />
+</toast>
+"@
+$xml.LoadXml($template)
+$toast = [Windows.UI.Notifications.ToastNotification]::new($xml)
+$appId = "{{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}}\\WindowsPowerShell\\v1.0\\powershell.exe"
+$notifier = [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier($appId)
+$notifier.Show($toast)
+"""
+        proc = subprocess.run(
+            ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", ps_script],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=10,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+        if proc.returncode != 0:
+            return jsonify({"ok": False, "error": (proc.stderr or proc.stdout or "toast failed").strip()[:240]}), 500
+        return jsonify({"ok": True})
+    except Exception as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 500
+
+
+# ---------------- Trust / Closeness Dashboard & LAB Log Markdown Export ----------------
+_TRUST_TIERS = [
+    (0, 19, "Distant", "疏离"),
+    (20, 39, "Cautious", "谨慎"),
+    (40, 59, "Warming up", "熟络中"),
+    (60, 79, "Familiar", "熟悉"),
+    (80, 84, "Close", "亲近"),
+    (85, 94, "Trusted", "信赖"),
+    (95, 98, "Devoted", "倾心"),
+    (99, 110, "Special", "特别"),
+]
+
+
+def _trust_snapshot():
+    import stats
+    val = float(stats.load_stat("trust"))
+    try:
+        peak = float(stats.load_stat("trust_peak"))
+    except Exception:
+        peak = val
+    tier_en, tier_zh, lo, hi, next_en, next_zh = "Distant", "疏离", 0, 19, "Cautious", "谨慎"
+    for idx, (a, b, en, zh) in enumerate(_TRUST_TIERS):
+        if a <= val <= b or (idx == len(_TRUST_TIERS) - 1 and val >= a):
+            tier_en, tier_zh, lo, hi = en, zh, a, b
+            if idx + 1 < len(_TRUST_TIERS):
+                next_en, next_zh = _TRUST_TIERS[idx + 1][2], _TRUST_TIERS[idx + 1][3]
+            else:
+                next_en, next_zh = "", ""
+            break
+    span = max(1, (hi + 1) - lo)
+    progress = min(100, max(0, int(round((val - lo) / span * 100)))) if next_en else 100
+    return {
+        "trust": round(val, 2),
+        "peak": round(peak, 2),
+        "max": 110,
+        "tier_en": tier_en,
+        "tier_zh": tier_zh,
+        "next_tier_en": next_en,
+        "next_tier_zh": next_zh,
+        "next_at": hi + 1 if next_en else 110,
+        "progress": progress,
+    }
+
+
+@application.route("/amadeus_trust", methods=["GET"])
+def amadeus_trust_get():
+    try:
+        return jsonify({"ok": True, **_trust_snapshot()})
+    except Exception as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 500
+
+
+@application.route("/amadeus_export_log", methods=["POST"])
+def amadeus_export_log():
+    try:
+        import todo_manager
+        import user_profile
+        import workspace_agent
+
+        body = request.get_json(silent=True) or {}
+        worldline = str(body.get("worldline") or "beta").strip().lower()
+        wl_label = {
+            "alpha": "Alpha · 0.571024",
+            "beta": "Beta · 1.130205",
+            "sg": "Steins;Gate · 1.048596",
+        }.get(worldline, "Beta · 1.130205")
+
+        now_str = time.strftime("%Y-%m-%d %H:%M:%S")
+        stamp = time.strftime("%Y%m%d-%H%M%S")
+        trust = _trust_snapshot()
+        prof = user_profile.load_profile() or {}
+        _, msg_count = user_profile._load_messages(limit=1)
+        todos = todo_manager.list_todos()
+        pending = [x for x in todos if not x.get("done")]
+        done_list = [x for x in todos if x.get("done")]
+
+        lines = [
+            f"# Future Gadget Lab · Amadeus 观测日志",
+            "",
+            f"- **导出时间**：{now_str}",
+            f"- **当前世界线**：{wl_label}",
+            f"- **关系阶段**：{trust['tier_zh']} ({trust['tier_en']}) — {trust['trust']} / {trust['max']}（历史峰值 {trust['peak']}）",
+            f"- **累计对话消息**：{msg_count} 条",
+            "",
+            "---",
+            "",
+            "## 一、记忆档案（她眼中的我）",
+            "",
+        ]
+        if prof.get("headline"):
+            lines.append(f"> **{prof['headline']}**")
+            lines.append("")
+        if prof.get("summary"):
+            lines.append(prof["summary"])
+            lines.append("")
+
+        def _sec(title, items):
+            if items:
+                lines.append(f"### {title}")
+                for it in items:
+                    lines.append(f"- {it}")
+                lines.append("")
+
+        _sec("置顶偏好 / 固定规则", prof.get("pinned_notes") or [])
+        _sec("基本信息", prof.get("basics") or [])
+        _sec("偏好与喜好", prof.get("preferences") or [])
+        _sec("说话与沟通习惯", prof.get("habits") or [])
+        _sec("近期关注 / 值得追问的事", prof.get("goals_and_concerns") or [])
+        _sec("共同记忆片段", prof.get("shared_memories") or [])
+
+        lines += ["---", "", "## 二、待办与提醒记录", ""]
+        if pending:
+            lines.append("### 进行中")
+            for x in pending:
+                due = f"（⏰ {x['due_at']}）" if x.get("due_at") else ""
+                lines.append(f"- [ ] {x['title']}{due}")
+            lines.append("")
+        if done_list:
+            lines.append("### 已完成")
+            for x in done_list:
+                due = f"（{x['due_at']}）" if x.get("due_at") else ""
+                lines.append(f"- [x] {x['title']}{due}")
+            lines.append("")
+        if not pending and not done_list:
+            lines.append("暂无待办记录。")
+            lines.append("")
+
+        md = "\n".join(lines).strip() + "\n"
+        out_dir = workspace_agent.WORKSPACE_ROOT / "reports"
+        out_dir.mkdir(parents=True, exist_ok=True)
+        fname = f"LAB_观测日志_{stamp}.md"
+        out_path = out_dir / fname
+        out_path.write_text(md, encoding="utf-8")
+
+        return jsonify({
+            "ok": True,
+            "filename": fname,
+            "path": str(out_path),
+            "markdown": md,
+        })
+    except Exception as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 500
+
+
+# ---------------- Voice Engine Watchdog ----------------
+@application.route("/amadeus_voice/status", methods=["GET"])
+def amadeus_voice_status():
+    try:
+        import voice_watchdog
+        return jsonify(voice_watchdog.get_status())
+    except Exception as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 500
+
+
+@application.route("/amadeus_voice/restart", methods=["POST"])
+def amadeus_voice_restart():
+    try:
+        import voice_watchdog
+        return jsonify(voice_watchdog.restart_voice_engine(reason="manual_api"))
+    except Exception as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 500
+
+
+# ---------------- D-Mail / Time Capsule ----------------
+@application.route("/amadeus_dmail", methods=["GET"])
+def amadeus_dmail_list():
+    try:
+        import dmail
+        return jsonify({"ok": True, "items": dmail.list_dmails()})
+    except Exception as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 500
+
+
+@application.route("/amadeus_dmail", methods=["POST"])
+def amadeus_dmail_add():
+    try:
+        import dmail
+        body = request.get_json(silent=True) or {}
+        item = dmail.add_dmail(str(body.get("message") or ""), str(body.get("deliver_at") or ""))
+        return jsonify({"ok": True, "item": item, "items": dmail.list_dmails()})
+    except ValueError as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 400
+    except Exception as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 500
+
+
+@application.route("/amadeus_dmail/delete", methods=["POST"])
+def amadeus_dmail_delete():
+    try:
+        import dmail
+        body = request.get_json(silent=True) or {}
+        dmail.delete_dmail(str(body.get("id") or ""))
+        return jsonify({"ok": True, "items": dmail.list_dmails()})
+    except KeyError as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 404
+    except Exception as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 500
+
+
+@application.route("/amadeus_dmail/due", methods=["GET"])
+def amadeus_dmail_due():
+    try:
+        import dmail
+        return jsonify({"ok": True, "due": dmail.pop_due_dmails()})
+    except Exception as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 500
+
+
+# ---------------- Static Frontend Hosting (replaces Vite preview) ----------------
+_FRONTEND_DIST = Path(__file__).resolve().parent.parent / "frontend" / "dist"
+
+
+@application.route("/", methods=["GET"])
+def serve_frontend_index():
+    index = _FRONTEND_DIST / "index.html"
+    if not index.is_file():
+        abort(404)
+    return send_from_directory(str(_FRONTEND_DIST), "index.html")
+
+
+@application.route("/<path:filename>", methods=["GET"])
+def serve_frontend_dist(filename: str):
+    if not _FRONTEND_DIST.is_dir():
+        abort(404)
+    candidate = (_FRONTEND_DIST / filename).resolve()
+    try:
+        candidate.relative_to(_FRONTEND_DIST.resolve())
+    except ValueError:
+        abort(404)
+    if candidate.is_file():
+        return send_from_directory(str(_FRONTEND_DIST), filename, conditional=True)
+    abort(404)
+
+
+# ---------------- Eco Mode (Release heavy RAM/VRAM engines on demand) ----------------
+def _eco_port_open(port: int, timeout: float = 0.8) -> bool:
+    import socket
+    try:
+        with socket.create_connection(("127.0.0.1", port), timeout=timeout):
+            return True
+    except OSError:
+        return False
+
+
+def _eco_kill_matching() -> list[int]:
+    import subprocess
+    ps = (
+        "$procs = Get-CimInstance Win32_Process | Where-Object { "
+        "($_.Name -match 'python') -and "
+        "($_.CommandLine -match 'start_gptsovits\\.py|cm_sidecar\\.py') "
+        "}; "
+        "$ids = @(); "
+        "foreach ($p in $procs) { $ids += $p.ProcessId; taskkill /PID $p.ProcessId /T /F 2>$null | Out-Null }; "
+        "Write-Output ($ids -join ',')"
+    )
+    res = subprocess.run(
+        ["powershell.exe", "-NoProfile", "-Command", ps],
+        capture_output=True,
+        text=True,
+        timeout=15,
+        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+    )
+    out = (res.stdout or "").strip()
+    return [int(x) for x in out.split(",") if x.strip().isdigit()]
+
+
+@application.route("/amadeus_eco/status", methods=["GET"])
+def amadeus_eco_status():
+    try:
+        import local_asr
+        voice_up = _eco_port_open(9880)
+        memory_up = _eco_port_open(9870)
+        asr_loaded = bool(local_asr.status().get("loaded"))
+        return jsonify({
+            "ok": True,
+            "eco": (not voice_up and not memory_up),
+            "voice_up": voice_up,
+            "memory_up": memory_up,
+            "asr_loaded": asr_loaded,
+        })
+    except Exception as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 500
+
+
+@application.route("/amadeus_eco/enter", methods=["POST"])
+def amadeus_eco_enter():
+    try:
+        import gc
+        import local_asr
+        import voice_watchdog
+        voice_watchdog.set_paused(True)
+        killed = _eco_kill_matching()
+        asr_unloaded = local_asr.unload_model()
+        gc.collect()
+        return jsonify({
+            "ok": True,
+            "eco": True,
+            "killed_pids": killed,
+            "asr_unloaded": asr_unloaded,
+        })
+    except Exception as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 500
+
+
+@application.route("/amadeus_eco/exit", methods=["POST"])
+def amadeus_eco_exit():
+    try:
+        import subprocess
+        import voice_watchdog
+        proj = Path(__file__).resolve().parent.parent
+        voice_watchdog.set_paused(False)
+        started = []
+        flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+
+        env = os.environ.copy()
+        env["PYTHONUNBUFFERED"] = "1"
+        env["OPENBLAS_NUM_THREADS"] = "2"
+        env["OMP_NUM_THREADS"] = "2"
+        env["MKL_NUM_THREADS"] = "2"
+        env["TOKENIZERS_PARALLELISM"] = "false"
+
+        if not _eco_port_open(9880):
+            v_py = proj / "GPT-SoVITS" / ".venv" / "Scripts" / "python.exe"
+            v_script = proj / "backend" / "start_gptsovits.py"
+            if v_py.exists() and v_script.exists():
+                v_env = env.copy()
+                v_env["AMADEUS_SKIP_NLTK_FETCH"] = "1"
+                subprocess.Popen(
+                    [str(v_py), "-u", str(v_script)],
+                    cwd=str(proj / "backend"),
+                    env=v_env,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    creationflags=flags,
+                )
+                started.append("voice:9880")
+
+        if not _eco_port_open(9870):
+            m_py = proj / "memory_sidecar" / "venv" / "Scripts" / "python.exe"
+            m_script = proj / "memory_sidecar" / "cm_sidecar.py"
+            if m_py.exists() and m_script.exists():
+                m_env = env.copy()
+                m_env["HF_ENDPOINT"] = "https://hf-mirror.com"
+                m_env["HF_HOME"] = str(proj / "memory_sidecar" / "hf_cache")
+                subprocess.Popen(
+                    [str(m_py), "-u", str(m_script)],
+                    cwd=str(proj / "memory_sidecar"),
+                    env=m_env,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    creationflags=flags,
+                )
+                started.append("memory:9870")
+
+        return jsonify({"ok": True, "eco": False, "started": started})
+    except Exception as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 500
+
+
+# ---------------- Proactive Engine & Open Loops (Today/Muse MVP) ----------------
+@application.route("/amadeus_proactive/status", methods=["GET"])
+def amadeus_proactive_status():
+    try:
+        import proactive_engine
+        return jsonify(proactive_engine.get_status())
+    except Exception as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 500
+
+
+@application.route("/amadeus_proactive/mode", methods=["POST"])
+def amadeus_proactive_mode():
+    try:
+        import proactive_engine
+        body = request.get_json(silent=True) or {}
+        return jsonify(proactive_engine.set_mode(str(body.get("mode") or "")))
+    except ValueError as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 400
+    except Exception as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 500
+
+
+@application.route("/amadeus_proactive/trigger", methods=["POST"])
+def amadeus_proactive_trigger():
+    try:
+        import proactive_engine
+        body = request.get_json(silent=True) or {}
+        force = bool(body.get("force", True))
+        return jsonify(proactive_engine.trigger_now(force=force))
+    except Exception as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 500
+
+
+@application.route("/amadeus_proactive/events", methods=["GET"])
+def amadeus_proactive_events():
+    try:
+        import proactive_engine
+        return jsonify({"ok": True, "events": proactive_engine.pop_events()})
+    except Exception as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 500
+
+
+@application.route("/amadeus_open_loops", methods=["GET"])
+def amadeus_open_loops_list():
+    try:
+        import open_loops
+        include_closed = request.args.get("all") == "1"
+        return jsonify({"ok": True, "items": open_loops.list_loops(include_closed=include_closed)})
+    except Exception as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 500
+
+
+@application.route("/amadeus_open_loops/close", methods=["POST"])
+def amadeus_open_loops_close():
+    try:
+        import open_loops
+        body = request.get_json(silent=True) or {}
+        ok = open_loops.close_loop(str(body.get("id") or body.get("title") or ""))
+        return jsonify({"ok": ok, "items": open_loops.list_loops()})
+    except Exception as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 500
+
+
+@application.route("/amadeus_open_loops/delete", methods=["POST"])
+def amadeus_open_loops_delete():
+    try:
+        import open_loops
+        body = request.get_json(silent=True) or {}
+        ok = open_loops.delete_loop(str(body.get("id") or ""))
+        return jsonify({"ok": ok, "items": open_loops.list_loops()})
+    except Exception as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 500
+
+
+@application.route("/amadeus_proactive/draft", methods=["POST"])
+def amadeus_proactive_draft():
+    try:
+        import proactive_engine
+        body = request.get_json(silent=True) or {}
+        res = proactive_engine.create_draft_for_topic(
+            str(body.get("title") or ""),
+            str(body.get("context") or ""),
+        )
+        return jsonify(res)
+    except ValueError as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 400
+    except Exception as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 500
+
+
+# ---------------- Special Days / Anniversaries ----------------
+@application.route("/amadeus_special_days", methods=["GET"])
+def amadeus_special_days_list():
+    try:
+        import special_days
+        return jsonify({"ok": True, "items": special_days.list_days()})
+    except Exception as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 500
+
+
+@application.route("/amadeus_special_days", methods=["POST"])
+def amadeus_special_days_add():
+    try:
+        import special_days
+        body = request.get_json(silent=True) or {}
+        item = special_days.add_day(
+            str(body.get("mmdd") or ""),
+            str(body.get("title") or ""),
+            str(body.get("note") or ""),
+        )
+        return jsonify({"ok": True, "item": item, "items": special_days.list_days()})
+    except ValueError as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 400
+    except Exception as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 500
+
+
+@application.route("/amadeus_special_days/delete", methods=["POST"])
+def amadeus_special_days_delete():
+    try:
+        import special_days
+        body = request.get_json(silent=True) or {}
+        ok = special_days.delete_day(str(body.get("id") or ""))
+        return jsonify({"ok": ok, "items": special_days.list_days()})
+    except Exception as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 500
+
+
+# ---------------- Observation Notes (Inner Monologue) ----------------
+@application.route("/amadeus_observations", methods=["GET"])
+def amadeus_observations_list():
+    try:
+        import observations
+        return jsonify({"ok": True, "items": observations.list_notes(limit=7)})
+    except Exception as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 500
+
+
+@application.route("/amadeus_observations/generate", methods=["POST"])
+def amadeus_observations_generate():
+    try:
+        import observations
+        item = observations.generate_note()
+        return jsonify({"ok": True, "item": item, "items": observations.list_notes(limit=7)})
+    except Exception as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 500
+
+
+# ---------------- LAB Weekly Observation Report ----------------
+@application.route("/amadeus_weekly_report", methods=["POST"])
+def amadeus_weekly_report():
+    try:
+        import weekly_report
+        res = weekly_report.generate_weekly_report(mark_auto=False)
+        return jsonify(res)
+    except Exception as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 500
+
+
+# ---------------- Time-of-Day & Special Day Ambiance ----------------
+@application.route("/amadeus_ambiance", methods=["GET"])
+def amadeus_ambiance():
+    try:
+        from datetime import datetime
+        import special_days
+
+        now = datetime.now()
+        h = now.hour
+        if 5 <= h < 11:
+            period, label = "morning", "清晨"
+        elif 11 <= h < 17:
+            period, label = "afternoon", "午后"
+        elif 17 <= h < 23:
+            period, label = "evening", "夜晚"
+        else:
+            period, label = "late_night", "深夜"
+
+        mmdd = now.strftime("%m-%d")
+        special_title = ""
+        badge = ""
+        badge_map = {
+            "12-24": "EVE",
+            "12-25": "XMAS",
+            "12-31": "NYE",
+            "01-01": "NEWYR",
+            "02-14": "0214",
+            "07-25": "BDAY",
+        }
+        for item in special_days.list_days():
+            if item.get("mmdd") == mmdd:
+                special_title = str(item.get("title") or "")
+                badge = badge_map.get(mmdd, "DAY")
+                break
+
+        return jsonify({
+            "ok": True,
+            "period": "special" if special_title else period,
+            "time_period": period,
+            "label": special_title or label,
+            "badge": badge,
+            "special_title": special_title,
+            "mmdd": mmdd,
+        })
+    except Exception as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 500
+
+
+# Start background safety daemons (fail-soft)
+try:
+    import auto_backup as _auto_backup
+    import voice_watchdog as _voice_watchdog
+    import proactive_engine as _proactive_engine
+    _auto_backup.start_background_auto_backup()
+    _voice_watchdog.start_background_watchdog()
+    _proactive_engine.start_background_engine()
+except Exception as _bg_exc:
+    print("[Amadeus] background daemons skipped:", repr(_bg_exc))

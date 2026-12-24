@@ -14,6 +14,7 @@ venv/
 memory_sidecar/.venv_installed
 # Runtime caches dropped by the sidecar / test runs
 memory_sidecar/data-gym-cache/
+memory_sidecar/hf_cache/
 .pytest_cache/
 
 # =====================
@@ -129,3 +130,31 @@ UsefulInfo/
 /logs/
 # Manual .bak_* snapshots made while editing (never commit these)
 *.bak_*
+
+# Custom Amadeus Plus runtime & personal data (never commit)
+backend/data/asr_models/
+backend/data/user_profile.json
+backend/data/todo.json
+backend/data/dmail.json
+backend/data/open_loops.json
+backend/data/observations.json
+backend/data/proactive_state.json
+backend/data/briefing_state.json
+backend/data/special_days.json
+backend/data/special_days_state.json
+backend/data/weekly_report_state.json
+backend/data/voice_watchdog_paused.flag
+backend/data/workspace_mode.txt
+backend/data/username.txt
+backend/data/username_reading.txt
+backend/data/user_address.txt
+backend/data/user_pronouns.txt
+backend/data/user_town.txt
+backend/data/trust.txt
+backend/data/trust_peak.txt
+backend/data/concerns.txt
+backend/data/feelings.txt
+backend/data/ceremony_state.txt
+backend/data/context_budget.txt
+backend/data/reasoning.json
+workspace/

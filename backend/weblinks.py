@@ -292,6 +292,34 @@ def fetch_link(url, timeout=LINK_TIMEOUT) -> dict:
                 "final_url": yt["canonical_url"],
                 "via": None,
             }
+    import bilibili
+    if bilibili.is_bilibili_url(url):
+        bili = bilibili.fetch_bilibili_link(url, timeout=max(float(timeout), 10.0))
+        if bili.get("status") == "ok":
+            return {
+                "status": "ok",
+                "text": bili.get("text") or "",
+                "title": bili.get("title") or "",
+                "published": bili.get("date") or "",
+                "updated": "",
+                "title_month": "",
+                "reason": "",
+                "url": url,
+                "final_url": bili.get("final_url") or url,
+                "via": "page",
+            }
+        return {
+            "status": "error",
+            "text": "",
+            "title": "",
+            "published": "",
+            "updated": "",
+            "title_month": "",
+            "reason": bili.get("reason") or "B 站视频读取失败",
+            "url": url,
+            "final_url": bili.get("final_url") or url,
+            "via": None,
+        }
     if x_post(url):
         page = fetch_x_post(url, timeout)
         page.update(url=url, via="x" if page["status"] == "ok" else None)

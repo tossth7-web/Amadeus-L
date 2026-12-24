@@ -114,13 +114,12 @@ CAPABILITIES = (
     Capability("web", "Look things up online when web access is on.", "external", True,
                "Looked up {query} online.", "web",
                unavailable="Web access is off in this reply. You cannot look it up online."),
-    Capability("pc_files", "Change files on the user's computer.", "write", True,
-               "Changed {file}.", "planned",
-               unavailable="You cannot change files on the user's computer from this chat."),
-    Capability("screen", "See the user's screen or camera live.", "read",
-               receipt="Looked at the user's screen.", status_check="planned",
-               unavailable="You cannot see the user's screen or camera live. You only see "
-                           "photos and files shared in the chat."),
+    Capability("pc_files", "Read, create, edit files and run commands inside the user's configured workspace.", "write", True,
+               "Changed {file} in the user's workspace.", status_check=None,
+               unavailable="You can access files inside the configured workspace when asked."),
+    Capability("screen", "See screenshots captured with the 看屏幕 button or pasted/shared in chat.", "read",
+               receipt="Looked at the user's screenshot.", status_check=None,
+               unavailable="You cannot see the screen live continuously, but you can inspect screenshots captured or pasted into chat."),
 )
 _CAPABILITY_BY_ID = {cap.id: cap for cap in CAPABILITIES}
 _ROOT = Path(__file__).resolve().parents[1]

@@ -66,6 +66,11 @@ def _ensure_nltk_resources(gpt_root: Path):
     the engine's own first-use fetch tries again later.
     """
     nltk_dir = gpt_root / "runtime" / "nltk_data"
+    if os.environ.get("AMADEUS_SKIP_NLTK_FETCH", "").strip() == "1":
+        os.environ["NLTK_DATA"] = str(nltk_dir)
+        nltk_dir.mkdir(parents=True, exist_ok=True)
+        print("[Amadeus] skipping NLTK fetch (AMADEUS_SKIP_NLTK_FETCH=1).")
+        return
     try:
         os.environ["NLTK_DATA"] = str(nltk_dir)
         nltk_dir.mkdir(parents=True, exist_ok=True)

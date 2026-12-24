@@ -894,6 +894,27 @@ export default function App() {
     pictures.addFiles(files.map((f) => namedFile(f)));
   }
 
+  // Expose tiny hooks for standalone overlay components (ScreenCaptureButton & WorkspaceAgentDrawer)
+  useEffect(() => {
+    const w = window as unknown as {
+      __amadeusAddFiles?: (files: File[]) => void;
+      __amadeusReloadMessages?: () => Promise<void>;
+    };
+    w.__amadeusAddFiles = (files: File[]) => addPictureFiles(files);
+    w.__amadeusReloadMessages = async () => {
+      const conv = displayedConvIdRef.current;
+      if (conv == null) return;
+      const fresh = await getMemory(conv);
+      if (displayedConvIdRef.current === conv) {
+        setMessages(fresh);
+      }
+    };
+    return () => {
+      delete w.__amadeusAddFiles;
+      delete w.__amadeusReloadMessages;
+    };
+  }, []);
+
   // Drag and drop anywhere in the window (D2): only the message box glows.
   useEffect(() => {
     let depth = 0;

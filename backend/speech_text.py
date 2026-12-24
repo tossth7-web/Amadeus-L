@@ -524,6 +524,22 @@ def drop_links(text: str) -> str:
     return t.strip()
 
 
+def _symbols_to_kana(text: str) -> str:
+    """Rewrite math/programming symbols that trip up pyopenjtalk/GPT-SoVITS
+    (e.g. 'C++' -> 'シープラスプラス', '+' -> 'プラス') without changing display text."""
+    t = text
+    t = re.sub(r"[CcＣｃ]\s*[+＋]{2}", "シープラスプラス", t)
+    t = re.sub(r"[CcＣｃ]\s*[#＃]", "シーシャープ", t)
+    t = re.sub(r"[FfＦｆ]\s*[#＃]", "エフシャープ", t)
+    t = re.sub(r"[+＋]{2}", "プラスプラス", t)
+    t = re.sub(r"[+＋]", "プラス", t)
+    t = re.sub(r"!=|≠", "ノットイコール", t)
+    t = re.sub(r"[=＝]", "イコール", t)
+    t = re.sub(r"[&＆]", "アンド", t)
+    t = re.sub(r"[`*_~]+", "", t)
+    return t
+
+
 def to_spoken(text: str, name: str = "", name_reading: str = "") -> str:
     """Rewrite text into the form the voice engine reads naturally:
     the user's name -> its saved reading, English words -> katakana, then
@@ -532,10 +548,10 @@ def to_spoken(text: str, name: str = "", name_reading: str = "") -> str:
     if not text:
         return text
     swapped = _fix_misreadings(_swap_name(drop_links(text), name, name_reading))
-    normalized = _normalize(swapped)
+    normalized = _normalize(_symbols_to_kana(swapped))
     t = _english_to_kana(normalized.replace("PM2.5", PM25_SPOKEN))
     if not re.search(r"\d", t):
-        return swapped if t == normalized else t
+        return normalized if t == normalized else t
     t = _sub(_ISO_DATE, _iso_date, t)
     t = _sub(_PHONE, _phone, t)
     t = _sub(_TIME, _time, t)

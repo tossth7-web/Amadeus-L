@@ -1,3 +1,18 @@
+# Amadeus-L Plus（中文增强版）
+
+> **这是基于 [cmh95209/Amadeus-L](https://github.com/cmh95209/Amadeus-L)（GNU AGPL-3.0）的中文增强分支（默认分支 `plus-enhanced`）。**
+> 完整增强说明与环境变量见 👉 **[README_PLUS.md](./README_PLUS.md)**。
+
+### 本分支新增亮点
+
+- **主动性闭环（参考 Today / Muse）**：未闭环事件追踪（`open_loops.py`）、主动心跳引擎（安静/平衡/黏人 3 档、夜间免打扰、忽略自动退避）、三级触达（气泡 / Toast / 语音来电）、主动准备草稿。
+- **记忆、效率与工具**：可编辑「记忆档案」抽屉（含亲密度、MD 导出、一键备份）、受控工作区 Agent（`AMADEUS_WORKSPACE` 环境变量可配）、自然语言待办、B 站链接读取、D-Mail 时间胶囊、晨报/晚安复盘、本地 CPU `faster-whisper` 语音识别（空闲 5 分钟自动卸载）。
+- **内存优化与桌面体验**：Flask `5050` 直接托管前端静态资源（去掉常驻 Vite 进程）、托盘右键轻量模式 (Eco)、2 线程低内存默认值。
+- **界面与氛围精修**：`α / β / S;G` 三条世界线配色、辉光管玻璃反光与投影、时段/节日氛围联动（如平安夜 `EVE`）、底部统一紧凑 Dock、可折叠对话栏、双色磨砂气泡与琥珀脉冲指示点、Live2D 表情增强。
+- **合规与隐私**：延续 **GNU AGPL-3.0** 协议（见 [LICENSE](LICENSE)）；不包含任何个人 API Key、聊天数据库、本地模型权重或第三方音频/立绘新增分发文件。
+
+---
+
 <p align="center">
   <img width="100%" alt="Amadeus-L: the most faithful SG;0 Amadeus recreation" src="docs/images/amadeus-l-banner.png" />
 </p>

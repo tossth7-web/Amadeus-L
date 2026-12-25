@@ -46,6 +46,15 @@
 | `AMADEUS_WORKSPACE` | 工作区 Agent 与报告输出根目录 | `<project>/workspace` |
 | `AMADEUS_ASR_MODEL` | 本地 CPU `faster-whisper` 模型规格 | `base` |
 | `AMADEUS_ASR_IDLE_SECONDS` | ASR 空闲自动卸载秒数 | `300` |
+| `AMADEUS_VOICE_IDLE_SECONDS` | GPT-SoVITS (`9880`) 空闲自动休眠秒数（`0` 关闭） | `900` |
+| `CM_EMBED_BITS` | CharacterMemory (`9870`) 向量精度（`16` 更省内存） | `16` |
+| `CM_IDLE_UNLOAD_SECONDS` | CharacterMemory (`9870`) 空闲自动卸载秒数（`0` 关闭） | `1200` |
+
+## 一键环境自检
+
+```powershell
+.\plus_scripts\Check-Amadeus-Env.ps1
+```
 
 ---
 

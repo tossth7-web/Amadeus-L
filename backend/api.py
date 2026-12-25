@@ -4600,13 +4600,17 @@ def _eco_kill_matching() -> list[int]:
 def amadeus_eco_status():
     try:
         import local_asr
+        import voice_watchdog
         voice_up = _eco_port_open(9880)
         memory_up = _eco_port_open(9870)
         asr_loaded = bool(local_asr.status().get("loaded"))
+        vw = voice_watchdog.get_status()
         return jsonify({
             "ok": True,
             "eco": (not voice_up and not memory_up),
             "voice_up": voice_up,
+            "voice_sleeping": bool(vw.get("sleeping")),
+            "voice_idle_seconds": int(vw.get("idle_seconds") or 0),
             "memory_up": memory_up,
             "asr_loaded": asr_loaded,
         })
@@ -4674,6 +4678,8 @@ def amadeus_eco_exit():
                 m_env = env.copy()
                 m_env["HF_ENDPOINT"] = "https://hf-mirror.com"
                 m_env["HF_HOME"] = str(proj / "memory_sidecar" / "hf_cache")
+                m_env.setdefault("CM_EMBED_BITS", "16")
+                m_env.setdefault("CM_IDLE_UNLOAD_SECONDS", "1200")
                 subprocess.Popen(
                     [str(m_py), "-u", str(m_script)],
                     cwd=str(proj / "memory_sidecar"),

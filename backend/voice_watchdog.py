@@ -20,17 +20,20 @@ VOICE_PY = PROJECT_DIR / "GPT-SoVITS" / ".venv" / "Scripts" / "python.exe"
 START_SCRIPT = BACKEND_DIR / "start_gptsovits.py"
 ENABLED_PATH = DATA_DIR / "voice_engine_enabled.txt"
 PAUSED_PATH = DATA_DIR / "voice_watchdog_paused.flag"
+IDLE_SLEEP_FLAG = DATA_DIR / "voice_idle_sleep.flag"
 
 _LOCK = threading.Lock()
 _STARTED = False
 _STATE: dict[str, Any] = {
     "running": False,
     "paused": False,
+    "sleeping": False,
     "last_check": "",
     "healthy": None,
     "consecutive_failures": 0,
     "restarts": 0,
     "last_restart": "",
+    "last_sleep": "",
     "last_error": "",
 }
 
@@ -40,11 +43,38 @@ CHECK_INTERVAL_S = 30
 GRACE_PERIOD_S = 60
 FAIL_THRESHOLD = 3
 RESTART_COOLDOWN_S = 90
+IDLE_SLEEP_SECONDS = max(0, int(os.environ.get("AMADEUS_VOICE_IDLE_SECONDS", "900") or "900"))
 _last_restart_ts = 0.0
+_last_activity_ts = time.time()
+
+
+def touch_activity() -> None:
+    """Record voice usage so the idle auto-sleep timer resets."""
+    global _last_activity_ts
+    _last_activity_ts = time.time()
 
 
 def is_paused() -> bool:
     return PAUSED_PATH.exists()
+
+
+def is_sleeping() -> bool:
+    return bool(_STATE.get("sleeping")) or IDLE_SLEEP_FLAG.exists()
+
+
+def _set_sleeping(sleeping: bool) -> None:
+    try:
+        DATA_DIR.mkdir(parents=True, exist_ok=True)
+        if sleeping:
+            IDLE_SLEEP_FLAG.write_text("1", encoding="utf-8")
+        elif IDLE_SLEEP_FLAG.exists():
+            IDLE_SLEEP_FLAG.unlink()
+    except OSError:
+        pass
+    _STATE["sleeping"] = sleeping
+    if sleeping:
+        _STATE["consecutive_failures"] = 0
+        _STATE["last_sleep"] = time.strftime("%Y-%m-%d %H:%M:%S")
 
 
 def set_paused(paused: bool) -> None:
@@ -103,6 +133,8 @@ def restart_voice_engine(reason: str = "manual") -> dict[str, Any]:
         _kill_port_owner(PORT)
         time.sleep(1.0)
         set_paused(False)
+        _set_sleeping(False)
+        touch_activity()
 
         env = os.environ.copy()
         env["AMADEUS_SKIP_NLTK_FETCH"] = "1"
@@ -130,6 +162,41 @@ def restart_voice_engine(reason: str = "manual") -> dict[str, Any]:
         return {"ok": True, "restarted": True, "reason": reason, "state": dict(_STATE)}
 
 
+def sleep_voice_engine(reason: str = "idle") -> dict[str, Any]:
+    """Gracefully stop GPT-SoVITS to release RAM/VRAM while keeping wake-on-demand enabled."""
+    with _LOCK:
+        _set_sleeping(True)
+        _kill_port_owner(PORT)
+        _STATE["healthy"] = None
+        print(f"[VoiceWatchdog] GPT-SoVITS sleeping (reason={reason}) to release RAM/VRAM")
+        return {"ok": True, "sleeping": True, "reason": reason}
+
+
+def ensure_awake(timeout_s: float = 45.0) -> bool:
+    """Reset idle timer and wake GPT-SoVITS on demand if it is auto-sleeping.
+
+    Respects manual Eco pause (voice_watchdog_paused.flag): if the user explicitly
+    entered Eco mode, we do NOT auto-wake the engine behind their back.
+    """
+    touch_activity()
+    if _probe_port(timeout=0.8):
+        if is_sleeping():
+            _set_sleeping(False)
+        return True
+    if not _is_enabled() or is_paused():
+        return False
+    res = restart_voice_engine(reason="wake_on_demand")
+    if not res.get("ok"):
+        return False
+    deadline = time.monotonic() + max(5.0, float(timeout_s))
+    while time.monotonic() < deadline:
+        if _probe_port(timeout=1.0):
+            touch_activity()
+            return True
+        time.sleep(1.0)
+    return False
+
+
 def _loop() -> None:
     time.sleep(GRACE_PERIOD_S)
     while True:
@@ -142,11 +209,21 @@ def _loop() -> None:
                 time.sleep(CHECK_INTERVAL_S)
                 continue
 
+            if is_sleeping():
+                _STATE["healthy"] = None
+                _STATE["sleeping"] = True
+                _STATE["consecutive_failures"] = 0
+                _STATE["last_check"] = time.strftime("%Y-%m-%d %H:%M:%S")
+                time.sleep(CHECK_INTERVAL_S)
+                continue
+
             ok = _probe_port(timeout=3.0)
             _STATE["last_check"] = time.strftime("%Y-%m-%d %H:%M:%S")
             _STATE["healthy"] = ok
             if ok:
                 _STATE["consecutive_failures"] = 0
+                if IDLE_SLEEP_SECONDS > 0 and (time.time() - _last_activity_ts) >= IDLE_SLEEP_SECONDS:
+                    sleep_voice_engine(reason=f"idle_{int(IDLE_SLEEP_SECONDS)}s")
             else:
                 fails = int(_STATE["consecutive_failures"]) + 1
                 _STATE["consecutive_failures"] = fails
@@ -173,6 +250,9 @@ def get_status() -> dict[str, Any]:
         "ok": True,
         "enabled": _is_enabled(),
         "paused": is_paused(),
+        "sleeping": is_sleeping(),
+        "idle_seconds": int(max(0.0, time.time() - _last_activity_ts)),
+        "idle_timeout_s": IDLE_SLEEP_SECONDS,
         "port_open": _probe_port(timeout=1.0),
         **dict(_STATE),
     }

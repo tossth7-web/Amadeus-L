@@ -22,6 +22,9 @@ $env:OMP_NUM_THREADS = '2'
 $env:MKL_NUM_THREADS = '2'
 $env:TOKENIZERS_PARALLELISM = 'false'
 $env:PYTHONUNBUFFERED = '1'
+if (-not $env:AMADEUS_VOICE_IDLE_SECONDS) { $env:AMADEUS_VOICE_IDLE_SECONDS = '900' }
+if (-not $env:CM_EMBED_BITS) { $env:CM_EMBED_BITS = '16' }
+if (-not $env:CM_IDLE_UNLOAD_SECONDS) { $env:CM_IDLE_UNLOAD_SECONDS = '1200' }
 
 # 1. Optional voice engine (GPT-SoVITS, port 9880)
 $voicePy = Join-Path $proj 'GPT-SoVITS\.venv\Scripts\python.exe'

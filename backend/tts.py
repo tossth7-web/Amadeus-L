@@ -182,7 +182,17 @@ def _finish_stream_player(player):
             pass
 
 
+def _ensure_voice_awake(timeout_s: float = 45.0) -> None:
+    """Wake GPT-SoVITS on demand if it went to idle sleep; reset idle timer."""
+    try:
+        import voice_watchdog
+        voice_watchdog.ensure_awake(timeout_s=timeout_s)
+    except Exception:
+        pass
+
+
 def _stream_audio(text: str, play: bool, lang: str = "ja"):
+    _ensure_voice_awake()
     OUT_WAV.parent.mkdir(parents=True, exist_ok=True)
     temp_path = OUT_WAV.with_suffix(".streaming.tmp")
     player = _start_stream_player() if play else None
@@ -223,6 +233,7 @@ def streamVoiceChunks(text: str, save_path=None, lang: str = "ja"):
     language (voice_lang.py); "ja" is the unchanged original path.
     """
     with _speech_lock:
+        _ensure_voice_awake()
         OUT_WAV.parent.mkdir(parents=True, exist_ok=True)
         temp_path = OUT_WAV.with_suffix(".browser.tmp")
 
@@ -302,6 +313,7 @@ def renderVoiceToPath(text: str, path, lang: str = "ja") -> bool:
     from pathlib import Path
     path = Path(path)
     with _speech_lock:
+        _ensure_voice_awake()
         path.parent.mkdir(parents=True, exist_ok=True)
         temp_path = path.with_name(path.name + ".tmp")
         try:

@@ -1,0 +1,17 @@
+name: 功能建议
+description: 为 Amadeus-L Plus 提出新想法或体验改进
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: 你希望增加或改进什么功能？
+      description: 尽量描述清楚使用场景和期望效果。
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: 备注 / 参考
+      description: 有没有类似产品或具体交互可以参考？

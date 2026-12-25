@@ -1717,6 +1717,8 @@ def health():
     return {"ok": True, "service": "amadeus-cm-sidecar", "character": "Amadeus",
             "port": PORT, "engine": _engine_state["status"],
             "engine_seconds": _engine_state["seconds"],
+            "idle_unload_seconds": _IDLE_UNLOAD_SECONDS,
+            "idle_seconds": int(max(0.0, time.time() - _cm_last_activity)),
             "queued": queued, "llm": {"base": server, "model": model, "ready": ok},
             "chats": chats, "unextracted": un,
             "extracting": sorted(_extracting_chats), "pid": os.getpid()}
@@ -1785,7 +1787,9 @@ def _run_context(
     verbatim_since: Optional[float] = None,
     visible_message_ids: Optional[list[int]] = None,
 ) -> dict:
+    _touch_cm_activity()
     if not _engine_state["ready"]:
+        _ensure_engine_waking()
         return {
             "chat_id": chat_id,
             "context_text": "",
@@ -2047,7 +2051,9 @@ def embed_endpoint(req: EmbedIn):
     net). Reuses the memory engine's own embedder - never a second copy.
     Normalized, so a dot product is the cosine similarity. While the engine
     is still loading: ok False (the app then uses its word rules)."""
+    _touch_cm_activity()
     if not _engine_state["ready"] or _emb is None:
+        _ensure_engine_waking()
         return {"ok": False, "note": "memory engine still loading"}
     texts = [str(t or "")[:EMBED_MAX_CHARS] for t in (req.texts or [])][:EMBED_MAX_TEXTS]
     if not texts:
@@ -2101,6 +2107,67 @@ def memories_endpoint():
     return out
 
 
+_IDLE_UNLOAD_SECONDS = max(0, int(os.environ.get("CM_IDLE_UNLOAD_SECONDS", "0") or "0"))
+_cm_last_activity = time.time()
+_wake_lock = threading.Lock()
+
+
+def _touch_cm_activity() -> None:
+    global _cm_last_activity
+    _cm_last_activity = time.time()
+
+
+def _ensure_engine_waking() -> None:
+    """Wake the memory engine in the background if it was idle-unloaded."""
+    if _engine_state.get("status") != "sleeping":
+        return
+    with _wake_lock:
+        if _engine_state.get("status") != "sleeping":
+            return
+        _engine_state["status"] = "loading"
+        _touch_cm_activity()
+        log("memory engine waking on demand...")
+        threading.Thread(target=_build_engine, daemon=True, name="cm-engine-wake").start()
+
+
+def _unload_engine_if_idle() -> None:
+    global store, memories, agent, _emb, _learning_jobs
+    if _IDLE_UNLOAD_SECONDS <= 0:
+        return
+    if not _engine_state.get("ready"):
+        return
+    if _extracting_chats:
+        return
+    idle = time.time() - _cm_last_activity
+    if idle < _IDLE_UNLOAD_SECONDS:
+        return
+    with _engine_lock:
+        if not _engine_state.get("ready") or _extracting_chats:
+            return
+        _engine_state["ready"] = False
+        _engine_state["status"] = "sleeping"
+        _emb = None
+        agent = None
+        memories = None
+        _learning_jobs = None
+        store = None
+    try:
+        import gc
+        gc.collect()
+    except Exception:
+        pass
+    log(f"memory engine unloaded after {int(idle)}s idle to release RAM (HTTP stays up; wakes on demand)")
+
+
+def _idle_unload_loop() -> None:
+    while True:
+        time.sleep(60)
+        try:
+            _unload_engine_if_idle()
+        except Exception as exc:
+            log(f"idle unload check failed: {exc!r}")
+
+
 if __name__ == "__main__":
     import uvicorn
     log(f"== sidecar service up in {time.time()-t_start:.0f}s; serving on "
@@ -2118,4 +2185,7 @@ if __name__ == "__main__":
         _timer.start()
     else:
         _engine_thread.start()
+    if _IDLE_UNLOAD_SECONDS > 0:
+        log(f"idle auto-unload enabled: {_IDLE_UNLOAD_SECONDS}s (keeps HTTP up; wakes on demand)")
+        threading.Thread(target=_idle_unload_loop, daemon=True, name="cm-idle-unload").start()
     uvicorn.run(app, host=HOST, port=PORT, log_level="warning")

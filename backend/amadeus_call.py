@@ -48,6 +48,12 @@ def _synthesize_wav_b64(japanese_text: str) -> str:
         import voice_engine
         if not voice_engine.is_enabled():
             return ""
+        try:
+            import voice_watchdog
+            if not voice_watchdog.ensure_awake(timeout_s=45.0):
+                return ""
+        except Exception:
+            pass
         payload = tts._request_payload(japanese_text, lang="ja")
         payload["streaming_mode"] = 0
         r = requests.post(

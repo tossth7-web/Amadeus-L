@@ -1,14 +1,21 @@
 # Amadeus-L Plus（中文增强版）
 
 > **这是基于 [cmh95209/Amadeus-L](https://github.com/cmh95209/Amadeus-L)（GNU AGPL-3.0）的中文增强分支（默认分支 `plus-enhanced`）。**
-> 完整增强说明见 **[README_PLUS.md](./README_PLUS.md)** · **3 分钟上手指南** 👉 **[plus_scripts/QUICKSTART_ZH.md](./plus_scripts/QUICKSTART_ZH.md)**。
+> 完整增强说明见 **[README_PLUS.md](./README_PLUS.md)** · **更新日志** **[CHANGELOG.md](./CHANGELOG.md)** · **3 分钟上手指南** 👉 **[plus_scripts/QUICKSTART_ZH.md](./plus_scripts/QUICKSTART_ZH.md)**。
+
+<p align="center">
+  <img width="62%" alt="Amadeus Incoming Call Demo" src="docs/media/demo_preview.gif" />
+  &nbsp;&nbsp;
+  <img width="29%" alt="Amadeus Live2D Stage & Nixie Tube Meter" src="docs/media/demo_stage.jpg" />
+</p>
 
 ### 本分支新增亮点
 
-- **主动性闭环（参考 Today / Muse）**：未闭环事件追踪（`open_loops.py`）、主动心跳引擎（安静/平衡/黏人 3 档、夜间免打扰、忽略自动退避）、三级触达（气泡 / Toast / 语音来电）、主动准备草稿。
+- **主动性闭环（参考 Today / Muse）**：未闭环事件追踪（`open_loops.py`）、主动心跳引擎（安静/平衡/黏人 3 档、夜间免打扰、忽略自动退避）、三级触达（气泡 / Toast / 语音来电）、主动准备草稿、特殊日子来电提醒。
 - **记忆、效率与工具**：可编辑「记忆档案」抽屉（含亲密度、MD 导出、一键备份）、受控工作区 Agent（`AMADEUS_WORKSPACE` 环境变量可配）、自然语言待办、B 站链接读取、D-Mail 时间胶囊、晨报/晚安复盘、本地 CPU `faster-whisper` 语音识别（空闲 5 分钟自动卸载）。
-- **内存优化与桌面体验**：Flask `5050` 直接托管前端静态资源（去掉常驻 Vite 进程）、托盘右键轻量模式 (Eco)、2 线程低内存默认值。
-- **界面与氛围精修**：`α / β / S;G` 三条世界线配色、辉光管玻璃反光与投影、时段/节日氛围联动（如平安夜 `EVE`）、底部统一紧凑 Dock、可折叠对话栏、双色磨砂气泡与琥珀脉冲指示点、Live2D 表情增强。
+- **省内存 & 按需唤醒**：Flask `5050` 直接托管前端静态资源（去掉常驻 Vite 进程）；**GPT-SoVITS (`9880`) 默认空闲 15 分钟自动休眠释放显存/内存，下次说话自动唤醒**；**CharacterMemory (`9870`) 默认 `CM_EMBED_BITS=16`（省 ~1.2 GB 内存）+ 空闲 20 分钟自动卸载**；托盘右键支持一键轻量模式 (Eco)。
+- **一键环境自检**：运行 `.\plus_scripts\Check-Amadeus-Env.ps1` 快速排查 Python、前端产物、语音/记忆环境、端口及模型配置。
+- **界面与氛围精修**：`α / β / S;G` 三条世界线配色、顶栏辉光管、时段/节日氛围联动（如平安夜 `EVE` / 圣诞 `XMAS`）、底部统一紧凑 Dock、可折叠对话栏、双色磨砂气泡与琥珀脉冲指示点、Live2D 表情增强。
 - **合规与隐私**：延续 **GNU AGPL-3.0** 协议（见 [LICENSE](LICENSE)）；不包含任何个人 API Key、聊天数据库、本地模型权重或第三方音频/立绘新增分发文件。
 
 ---

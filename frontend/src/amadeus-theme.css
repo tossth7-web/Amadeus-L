@@ -888,7 +888,7 @@ body {
   position: fixed;
   left: 208px;
   top: 15px;
-  z-index: 25;
+  z-index: 15;
 }
 
 .am-nixie-meter {
@@ -2030,7 +2030,7 @@ body.am-rail-open .rail {
   width: clamp(340px, 42vw, 660px);
   display: flex;
   justify-content: center;
-  z-index: 45;
+  z-index: auto;
   pointer-events: none;
   transition: width 220ms cubic-bezier(0.22, 1, 0.36, 1);
 }
@@ -2041,6 +2041,7 @@ body.am-rail-open .am-lab-dock {
 
 .am-lab-dock-inner {
   position: relative;
+  z-index: 16;
   display: inline-flex;
   align-items: center;
   gap: 4px;

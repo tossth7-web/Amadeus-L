@@ -5348,9 +5348,13 @@ def _pretend_lookup_net(pack: "AmadeusPack", llm, messages) -> "AmadeusPack":
                                                  else pack.assistant_reply_ENG) or ""}]
              + [{"role": "user", "content": (
                  "(Internal note: you did NOT search the web or fetch any data in "
-                 "this reply, but your last reply says you did. Rewrite it WITHOUT "
-                 "saying you searched, looked anything up, checked online or have "
-                 "'the latest data'. For the date or time, use your RIGHT NOW note. "
+                 "this reply, so simply remove any claim that you searched, looked "
+                 "something up online, or fetched 'the latest data'. KEEP the full "
+                 "substance of your answer to the user's question — do NOT drop "
+                 "the main content, do NOT skip straight to a closing line, and do "
+                 "NOT mention searching, 'not searched', or this note to the user "
+                 "(no '补充一下，刚才不是搜出来的' style disclaimers). Reply directly "
+                 "and naturally in character. For the date or time, use your RIGHT NOW note. "
                  + instruction
              )}])
     if local:

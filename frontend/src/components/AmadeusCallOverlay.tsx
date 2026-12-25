@@ -217,7 +217,7 @@ export default function AmadeusCallOverlay() {
       try {
         const res = await fetch(`${API_BASE}/amadeus_proactive/events`);
         const json = await res.json();
-        const events = (json?.events || []) as Array<{ reason: string; tier: string; zh: string }>;
+        const events = (json?.events || []) as Array<{ reason: string; tier: string; zh: string; ja?: string }>;
         if (events.length > 0) {
           const w = window as unknown as { __amadeusReloadMessages?: () => void };
           w.__amadeusReloadMessages?.();
@@ -226,6 +226,22 @@ export default function AmadeusCallOverlay() {
             startRing("proactive", last.zh || "");
           } else if (last.zh) {
             showToast(`Amadeus：${last.zh.slice(0, 36)}${last.zh.length > 36 ? "…" : ""}`);
+            // Auto-speak short proactive Japanese line when window is visible (fail-soft)
+            if (last.ja && !document.hidden) {
+              void fetch(`${API_BASE}/amadeus_tts_speak`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ ja: last.ja }),
+              })
+                .then((r) => r.json())
+                .then((t) => {
+                  if (t?.ok && t.audio_b64) {
+                    const a = new Audio(`data:audio/wav;base64,${t.audio_b64}`);
+                    void a.play().catch(() => {});
+                  }
+                })
+                .catch(() => {});
+            }
           }
         }
       } catch {
@@ -274,6 +290,30 @@ export default function AmadeusCallOverlay() {
     };
   }, [callState]);
 
+  // Check special day / anniversary once shortly after open and trigger real incoming call
+  useEffect(() => {
+    if (callState !== "idle") return;
+    const checkSpecialDay = async () => {
+      try {
+        const res = await fetch(`${API_BASE}/amadeus_special_days/due?mark=1`);
+        const json = await res.json();
+        const due = json?.due as { title?: string; note?: string; mmdd?: string } | null;
+        if (json?.ok && due?.title) {
+          const note = `今天是「${due.title}」（${due.mmdd || ""}）。${due.note || ""}`;
+          startRing("special_day", note);
+        }
+      } catch {
+        /* ignore */
+      }
+    };
+    const t0 = window.setTimeout(() => void checkSpecialDay(), 15000);
+    const timer = window.setInterval(() => void checkSpecialDay(), 30 * 60 * 1000);
+    return () => {
+      window.clearTimeout(t0);
+      window.clearInterval(timer);
+    };
+  }, [callState]);
+
   const pushDesktopToast = (reason: string, note: string) => {
     const titleMap: Record<string, string> = {
       todo_due: "Amadeus · 待办提醒",
@@ -282,6 +322,7 @@ export default function AmadeusCallOverlay() {
       focus_done: "Amadeus · 专注结束",
       briefing_morning: "Amadeus · 晨报来电",
       briefing_evening: "Amadeus · 晚安复盘",
+      special_day: "Amadeus · 特别的日子来电",
       proactive: "Amadeus · 主动来电",
       random: "Amadeus · 牧濑红莉栖来电",
     };

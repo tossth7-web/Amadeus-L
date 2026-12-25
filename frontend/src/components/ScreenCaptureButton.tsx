@@ -138,7 +138,10 @@ export default function ScreenCaptureButton() {
         disabled={busy}
         title="抓取当前屏幕或窗口发给红莉栖看（也支持直接 Ctrl+V 粘贴截图）"
       >
-        <span className="am-screen-fab-dot" aria-hidden="true" />
+        <svg className="am-dock-svg" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <rect x="3" y="5" width="18" height="14" rx="2" />
+          <circle cx="12" cy="12" r="2.5" />
+        </svg>
         {busy ? "截图中…" : "看屏幕"}
       </button>
       {toast && <div className="am-toast">{toast}</div>}

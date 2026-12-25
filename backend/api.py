@@ -4731,6 +4731,21 @@ def amadeus_proactive_events():
         return jsonify({"ok": False, "error": str(exc)}), 500
 
 
+@application.route("/amadeus_tts_speak", methods=["POST"])
+def amadeus_tts_speak():
+    """On-demand lightweight Japanese TTS synthesis for proactive chat lines."""
+    try:
+        import amadeus_call
+        body = request.get_json(silent=True) or {}
+        ja = str(body.get("ja") or "").strip()[:300]
+        if not ja:
+            return jsonify({"ok": False, "error": "ja 不能为空"}), 400
+        audio_b64 = amadeus_call._synthesize_wav_b64(ja)
+        return jsonify({"ok": bool(audio_b64), "audio_b64": audio_b64})
+    except Exception as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 500
+
+
 @application.route("/amadeus_open_loops", methods=["GET"])
 def amadeus_open_loops_list():
     try:
@@ -4813,6 +4828,18 @@ def amadeus_special_days_delete():
         body = request.get_json(silent=True) or {}
         ok = special_days.delete_day(str(body.get("id") or ""))
         return jsonify({"ok": ok, "items": special_days.list_days()})
+    except Exception as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 500
+
+
+@application.route("/amadeus_special_days/due", methods=["GET"])
+def amadeus_special_days_due():
+    try:
+        import special_days
+        item = special_days.get_today_due()
+        if item and request.args.get("mark") == "1":
+            special_days.mark_sent(str(item.get("id") or ""))
+        return jsonify({"ok": True, "due": item})
     except Exception as exc:
         return jsonify({"ok": False, "error": str(exc)}), 500
 

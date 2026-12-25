@@ -47,7 +47,7 @@ PRESETS: dict[str, dict[str, Any]] = {
 }
 
 CHECK_INTERVAL_S = 600  # 10 min
-INITIAL_DELAY_S = 180   # wait 3 min after startup before first check
+INITIAL_DELAY_S = 25    # wait 25s after startup so special days don't get missed
 
 _LOCK = threading.Lock()
 _STARTED = False
@@ -226,11 +226,11 @@ def _pick_anchor(force: bool = False) -> tuple[str, str, str, dict[str, Any] | N
     import special_days
     import todo_manager
 
-    # 0. Special day / anniversary (once per year, top priority)
+    # 0. Special day / anniversary (once per year, top priority, real incoming call!)
     sd = special_days.get_today_due()
     if sd:
         ctx = f"今天是特殊日子：「{sd['title']}」（{sd['mmdd']}）。{sd.get('note', '')}"
-        return "special_day", ctx, "toast", {"type": "special_day", **sd}
+        return "special_day", ctx, "call", {"type": "special_day", **sd}
 
     # 1. Highest priority: due open loop
     loop = open_loops.get_due_loop()
@@ -353,10 +353,17 @@ def _append_to_main_chat(zh: str, ja: str) -> tuple[int | None, int | None]:
 
 def trigger_now(*, force: bool = False) -> dict[str, Any]:
     now = datetime.now()
+    # Special days bypass idle/cooldown/daily_cap because they already fire at most once per year
+    has_special_due = False
+    try:
+        import special_days
+        has_special_due = special_days.get_today_due() is not None
+    except Exception:
+        pass
     with _LOCK:
         state = _load_state()
         preset = PRESETS.get(state.get("mode", "balanced"), PRESETS["balanced"])
-        if not force:
+        if not force and not has_special_due:
             if _in_quiet_hours(now):
                 return {"ok": True, "triggered": False, "skip": "quiet_hours"}
             if int(state.get("today_count", 0)) >= int(preset["max_per_day"]):

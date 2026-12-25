@@ -1,7 +1,7 @@
 # Amadeus-L Plus（中文增强版）
 
 > **这是基于 [cmh95209/Amadeus-L](https://github.com/cmh95209/Amadeus-L)（GNU AGPL-3.0）的中文增强分支（默认分支 `plus-enhanced`）。**
-> 完整增强说明与环境变量见 👉 **[README_PLUS.md](./README_PLUS.md)**。
+> 完整增强说明见 **[README_PLUS.md](./README_PLUS.md)** · **3 分钟上手指南** 👉 **[plus_scripts/QUICKSTART_ZH.md](./plus_scripts/QUICKSTART_ZH.md)**。
 
 ### 本分支新增亮点
 

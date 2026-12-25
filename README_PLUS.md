@@ -6,6 +6,8 @@
 > - 本项目严格延续上游 **GNU AGPL-3.0** 协议（见 [LICENSE](./LICENSE)），任何二次分发均须保留本协议并注明出处。
 > - 《命运石之门 0》/ Amadeus / 牧濑红莉栖相关角色立绘、世界观及声音参考素材版权归原权利方所有；**本仓库不包含任何个人 API Key、聊天数据库、用户画像、本地 ASR 模型权重或第三方音频/立绘新增分发文件**。
 
+> **快速上手**：Windows 用户直接看 **[plus_scripts/QUICKSTART_ZH.md](./plus_scripts/QUICKSTART_ZH.md)**（双击 `plus_scripts/Launch-Amadeus-Plus.vbs` 无黑框一键启动）。
+
 ---
 
 ## 核心增强功能

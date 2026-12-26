@@ -2,53 +2,6 @@
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 
-# Win32 helper: global hotkey (Alt+A) + focus existing Amadeus window
-Add-Type @"
-using System;
-using System.Runtime.InteropServices;
-using System.Windows.Forms;
-
-public class AmadeusHotkeyWindow : NativeWindow, IDisposable {
-    private const int WM_HOTKEY = 0x0312;
-    private const uint MOD_ALT = 0x0001;
-    private const uint MOD_NOREPEAT = 0x4000;
-    private const uint VK_A = 0x41;
-    private const int HOTKEY_ID = 0xA1A0;
-
-    [DllImport("user32.dll")]
-    private static extern bool RegisterHotKey(IntPtr hWnd, int id, uint fsModifiers, uint vk);
-    [DllImport("user32.dll")]
-    private static extern bool UnregisterHotKey(IntPtr hWnd, int id);
-    [DllImport("user32.dll")]
-    public static extern bool SetForegroundWindow(IntPtr hWnd);
-    [DllImport("user32.dll")]
-    public static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
-
-    public event Action HotkeyPressed;
-    public bool Registered { get; private set; }
-
-    public AmadeusHotkeyWindow() {
-        CreateHandle(new CreateParams());
-        Registered = RegisterHotKey(this.Handle, HOTKEY_ID, MOD_ALT | MOD_NOREPEAT, VK_A);
-    }
-
-    protected override void WndProc(ref Message m) {
-        if (m.Msg == WM_HOTKEY && m.WParam.ToInt32() == HOTKEY_ID) {
-            if (HotkeyPressed != null) HotkeyPressed();
-        }
-        base.WndProc(ref m);
-    }
-
-    public void Dispose() {
-        if (Registered) {
-            UnregisterHotKey(this.Handle, HOTKEY_ID);
-            Registered = false;
-        }
-        if (this.Handle != IntPtr.Zero) DestroyHandle();
-    }
-}
-"@ -ReferencedAssemblies System.Windows.Forms
-
 $scriptsDir = $PSScriptRoot
 $appUrl = "http://127.0.0.1:5050"
 $apiBase = "http://127.0.0.1:5050"
@@ -69,34 +22,7 @@ function Show-AmadeusToast([string]$title, [string]$message) {
 }
 
 function Open-AmadeusWindow {
-    try {
-        $existing = Get-Process msedge, chrome -ErrorAction SilentlyContinue |
-            Where-Object { $_.MainWindowHandle -ne 0 -and $_.MainWindowTitle -match '^Amadeus' } |
-            Select-Object -First 1
-        if ($existing) {
-            [AmadeusHotkeyWindow]::ShowWindow($existing.MainWindowHandle, 9) | Out-Null
-            [AmadeusHotkeyWindow]::SetForegroundWindow($existing.MainWindowHandle) | Out-Null
-            return
-        }
-    } catch { }
     Start-Process -FilePath "msedge.exe" -ArgumentList "--app=$appUrl"
-}
-
-function Update-TrayTooltip {
-    try {
-        $modeMap = @{ quiet = "安静"; balanced = "平衡"; clingy = "黏人" }
-        $p = Invoke-RestMethod -Uri "$apiBase/amadeus_proactive/status" -TimeoutSec 2
-        $e = Invoke-RestMethod -Uri "$apiBase/amadeus_eco/status" -TimeoutSec 2
-        $mLabel = if ($modeMap.ContainsKey([string]$p.mode)) { $modeMap[[string]$p.mode] } else { [string]$p.mode }
-        $cnt = "$($p.today_count)/$($p.preset.max_per_day)"
-        $vState = if ($e.voice_up) { "✓" } elseif ($e.voice_sleeping) { "休眠" } else { "×" }
-        $memState = if ($e.memory_up) { "✓" } else { "×" }
-        $tip = if ($e.eco) { "Amadeus | 轻量模式 | 主动$cnt" } else { "Amadeus | $mLabel $cnt | 音$vState 记$memState" }
-    } catch {
-        $tip = "Amadeus | 后端离线 (5050)"
-    }
-    if ($tip.Length -gt 63) { $tip = $tip.Substring(0, 63) }
-    $tray.Text = $tip
 }
 
 $tray = New-Object System.Windows.Forms.NotifyIcon
@@ -105,7 +31,7 @@ $tray.Text = "Amadeus-L Plus — 后台提醒守护中"
 $tray.Visible = $true
 
 $menu = New-Object System.Windows.Forms.ContextMenuStrip
-$miOpen = $menu.Items.Add("打开 / 唤起 Amadeus (Alt+A)")
+$miOpen = $menu.Items.Add("打开 Amadeus 主界面")
 $miOpen.Add_Click({ Open-AmadeusWindow })
 
 $miProactive = New-Object System.Windows.Forms.ToolStripMenuItem("主动模式")
@@ -153,7 +79,6 @@ $menu.Items.Add("恢复完整模式 (记忆+语音)").Add_Click({
 
 $menu.Items.Add("-") | Out-Null
 $menu.Items.Add("彻底退出并释放显存").Add_Click({
-    if ($hotkey) { $hotkey.Dispose() }
     $tray.Visible = $false
     $tray.Dispose()
     Start-Process -FilePath "powershell.exe" -ArgumentList "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$stopScript`"" -WindowStyle Hidden
@@ -162,18 +87,5 @@ $menu.Items.Add("彻底退出并释放显存").Add_Click({
 
 $tray.ContextMenuStrip = $menu
 $tray.Add_DoubleClick({ Open-AmadeusWindow })
-
-# Global hotkey Alt+A to bring Amadeus to the front
-$hotkey = New-Object AmadeusHotkeyWindow
-$hotkey.Add_HotkeyPressed({ Open-AmadeusWindow })
-
-# Refresh tray hover tooltip every 30s
-$timer = New-Object System.Windows.Forms.Timer
-$timer.Interval = 30000
-$timer.Add_Tick({ Update-TrayTooltip })
-Update-TrayTooltip
-$timer.Start()
-
-$hkNote = if ($hotkey.Registered) { "按 Alt+A 随时唤起主界面。" } else { "（Alt+A 已被其他程序占用）" }
-Show-AmadeusToast "Amadeus-L Plus" "托盘守护已启动。$hkNote"
+Show-AmadeusToast "Amadeus-L Plus" "托盘守护已启动。"
 [System.Windows.Forms.Application]::Run()

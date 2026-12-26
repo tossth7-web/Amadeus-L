@@ -44,7 +44,6 @@ export default function AmadeusCallOverlay() {
   const [callState, setCallState] = useState<"idle" | "ringing" | "loading" | "active">("idle");
   const [callData, setCallData] = useState<CallData | null>(null);
   const [callError, setCallError] = useState("");
-  const [miniMode, setMiniMode] = useState(false);
   const [worldline, setWorldline] = useState<WorldlineId>(() => {
     const saved = localStorage.getItem("amadeus.worldline");
     return saved === "alpha" || saved === "sg" ? saved : "beta";
@@ -520,12 +519,6 @@ export default function AmadeusCallOverlay() {
     return () => window.clearInterval(timer);
   }, [callState]);
 
-  // Sync compact floating mini-mode class on body
-  useEffect(() => {
-    document.body.classList.toggle("am-mini-mode", miniMode);
-    return () => document.body.classList.remove("am-mini-mode");
-  }, [miniMode]);
-
   // Sync active worldline theme dataset on body (purely visual)
   useEffect(() => {
     document.body.dataset.worldline = worldline;
@@ -890,29 +883,6 @@ export default function AmadeusCallOverlay() {
                   {t.label}
                 </button>
               ))}
-            </div>
-            <div className="am-nixie-divider" />
-            <div className="am-nixie-row">
-              <button
-                type="button"
-                className={`am-nixie-chip ${miniMode ? "active" : ""}`}
-                onClick={() => {
-                  setMiniMode((m) => !m);
-                  setMenuOpen(false);
-                }}
-              >
-                {miniMode ? "退出迷你模式" : "迷你挂件模式"}
-              </button>
-              <button
-                type="button"
-                className="am-nixie-chip"
-                onClick={() => {
-                  window.open(window.location.href, "AmadeusMini", "width=380,height=640,popup=yes");
-                  setMenuOpen(false);
-                }}
-              >
-                独立小窗
-              </button>
             </div>
             <div className="am-nixie-divider" />
             <div className="am-nixie-row">

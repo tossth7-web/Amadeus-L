@@ -1859,86 +1859,6 @@ body {
   color: var(--am-accent-bright);
 }
 
-/* ---------- Compact Floating Mini Mode ---------- */
-body.am-mini-mode .conversation-rail,
-body.am-mini-mode .chat-sidebar,
-body.am-mini-mode aside.sidebar,
-body.am-mini-mode .am-profile-fab,
-body.am-mini-mode .am-agent-fab,
-body.am-mini-mode .chat-toolbar,
-body.am-mini-mode .brand,
-body.am-mini-mode .app-footer {
-  display: none !important;
-}
-
-body.am-mini-mode .app-shell,
-body.am-mini-mode .workspace {
-  grid-template-columns: minmax(0, 1fr) !important;
-  position: relative !important;
-}
-
-body.am-mini-mode .character-stage {
-  height: 100vh !important;
-  min-height: 100vh !important;
-}
-
-body.am-mini-mode .am-nixie-bar {
-  left: 50% !important;
-  top: 10px !important;
-  transform: translateX(-50%) scale(0.86) !important;
-  transform-origin: top center !important;
-}
-
-body.am-mini-mode .chat-panel {
-  position: fixed !important;
-  left: 10px !important;
-  right: 10px !important;
-  bottom: 10px !important;
-  height: auto !important;
-  max-height: 36vh !important;
-  border-radius: 16px !important;
-  border: 1px solid rgba(255, 244, 214, 0.14) !important;
-  background: rgba(11, 11, 16, 0.78) !important;
-  backdrop-filter: blur(18px) !important;
-  -webkit-backdrop-filter: blur(18px) !important;
-  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.56) !important;
-  z-index: 18 !important;
-}
-
-body.am-mini-mode .messages {
-  padding: 10px 12px 6px !important;
-  max-height: 18vh !important;
-}
-
-body.am-mini-mode .message-actions,
-body.am-mini-mode .message-meta {
-  display: none !important;
-}
-
-body.am-mini-mode .bubble,
-body.am-mini-mode .message .bubble {
-  font-size: 13px !important;
-  line-height: 1.5 !important;
-  padding: 8px 11px !important;
-}
-
-body.am-mini-mode .composer {
-  margin: 4px 8px 8px !important;
-  padding: 6px 8px !important;
-  border-radius: 12px !important;
-}
-
-body.am-mini-mode .am-speaking-halo {
-  width: 100vw !important;
-}
-
-body.am-mini-mode .am-speaking-pill {
-  left: 50% !important;
-  bottom: auto !important;
-  top: 52px !important;
-  transform: translateX(-50%) !important;
-}
-
 /* ---------- Worldline Themes (Alpha / Beta / S;G) ---------- */
 body[data-worldline="alpha"] {
   --am-accent: #52aef0;
@@ -2193,10 +2113,6 @@ body.am-rail-open .am-lab-dock {
   font-size: 11px;
   opacity: 0.85;
   line-height: 1;
-}
-
-body.am-mini-mode .am-lab-dock {
-  display: none !important;
 }
 
 /* Soft, cohesive polish for chat bubbles & composer */

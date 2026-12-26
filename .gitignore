@@ -143,6 +143,8 @@ backend/data/briefing_state.json
 backend/data/special_days.json
 backend/data/special_days_state.json
 backend/data/weekly_report_state.json
+backend/data/focus_log.json
+frontend/public/sfx/worldline_shift.*
 backend/data/voice_watchdog_paused.flag
 backend/data/workspace_mode.txt
 backend/data/username.txt

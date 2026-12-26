@@ -58,6 +58,15 @@ function toDraft(p?: UserProfile | null): DraftState {
 
 export default function MemoryProfileDrawer() {
   const [open, setOpen] = useState(false);
+  const [closing, setClosing] = useState(false);
+  const closeDrawer = () => {
+    if (closing) return;
+    setClosing(true);
+    window.setTimeout(() => {
+      setOpen(false);
+      setClosing(false);
+    }, 210);
+  };
   const [loading, setLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -87,6 +96,13 @@ export default function MemoryProfileDrawer() {
   }>>([]);
   const [observations, setObservations] = useState<Array<{ date: string; text: string }>>([]);
   const [specialDays, setSpecialDays] = useState<Array<{ id: string; mmdd: string; title: string }>>([]);
+  const [timeline, setTimeline] = useState<{
+    days_together: number;
+    total_messages: number;
+    trust_score: number;
+    items: Array<{ date: string; kind: string; title: string; detail: string }>;
+  } | null>(null);
+  const [focusStats, setFocusStats] = useState<{ today_minutes: number; week_minutes: number } | null>(null);
   const [busyLoop, setBusyLoop] = useState(false);
   const [busyObs, setBusyObs] = useState(false);
   const [busyWeekly, setBusyWeekly] = useState(false);
@@ -95,16 +111,20 @@ export default function MemoryProfileDrawer() {
 
   const fetchCompanionExtras = async () => {
     try {
-      const [pr, lr, or, sr] = await Promise.all([
+      const [pr, lr, or, sr, tr, fr] = await Promise.all([
         fetch(`${API_BASE}/amadeus_proactive/status`).then((r) => r.json()).catch(() => null),
         fetch(`${API_BASE}/amadeus_open_loops`).then((r) => r.json()).catch(() => null),
         fetch(`${API_BASE}/amadeus_observations`).then((r) => r.json()).catch(() => null),
         fetch(`${API_BASE}/amadeus_special_days`).then((r) => r.json()).catch(() => null),
+        fetch(`${API_BASE}/amadeus_timeline`).then((r) => r.json()).catch(() => null),
+        fetch(`${API_BASE}/amadeus_focus/stats`).then((r) => r.json()).catch(() => null),
       ]);
       if (pr?.ok) setProactiveStatus(pr);
       if (lr?.ok) setOpenLoops(lr.items || []);
       if (or?.ok) setObservations(or.items || []);
       if (sr?.ok) setSpecialDays(sr.items || []);
+      if (tr?.ok) setTimeline(tr);
+      if (fr?.ok) setFocusStats(fr);
     } catch {
       /* ignore */
     }
@@ -437,8 +457,8 @@ export default function MemoryProfileDrawer() {
 
       {open && (
         <div
-          className="am-profile-backdrop"
-          onClick={() => setOpen(false)}
+          className={`am-profile-backdrop${closing ? " is-closing" : ""}`}
+          onClick={closeDrawer}
           role="dialog"
           aria-modal="true"
           aria-label="她眼中的我"
@@ -493,7 +513,7 @@ export default function MemoryProfileDrawer() {
                 <button
                   type="button"
                   className="close-button"
-                  onClick={() => setOpen(false)}
+                  onClick={closeDrawer}
                   aria-label="关闭"
                 >
                   ×
@@ -905,6 +925,32 @@ export default function MemoryProfileDrawer() {
                   </button>
                 </form>
               </section>
+
+              {timeline && (
+                <section className="am-profile-card">
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                    <span className="am-profile-label">LAB 观测时间轴</span>
+                    <span style={{ fontSize: 11, opacity: 0.7 }}>
+                      陪伴 {timeline.days_together} 天 · 羁绊 {timeline.trust_score}
+                      {focusStats ? ` · 本周专注 ${focusStats.week_minutes}m` : ""}
+                    </span>
+                  </div>
+                  <div className="am-timeline">
+                    {timeline.items.slice(0, 8).map((it, idx) => (
+                      <div key={`${it.date}-${it.kind}-${idx}`} className="am-timeline-item">
+                        <span className={`am-timeline-dot is-${it.kind}`} aria-hidden="true" />
+                        <div className="am-timeline-content">
+                          <div className="am-timeline-head">
+                            <strong>{it.title}</strong>
+                            <span>{it.date}</span>
+                          </div>
+                          {it.detail && <div className="am-timeline-detail">{it.detail}</div>}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </section>
+              )}
             </div>
           </aside>
         </div>

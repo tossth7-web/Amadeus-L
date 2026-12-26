@@ -21,6 +21,23 @@ const WORLDLINES: Record<WorldlineId, { label: string; digits: string }> = {
 export default function AmadeusCallOverlay() {
   const [now, setNow] = useState(() => new Date());
   const [menuOpen, setMenuOpen] = useState(false);
+  const [menuClosing, setMenuClosing] = useState(false);
+  const closeNixieMenu = () => {
+    if (!menuOpen || menuClosing) return;
+    setMenuClosing(true);
+    window.setTimeout(() => {
+      setMenuOpen(false);
+      setMenuClosing(false);
+    }, 190);
+  };
+  const toggleNixieMenu = () => {
+    if (menuOpen) {
+      closeNixieMenu();
+    } else {
+      setMenuClosing(false);
+      setMenuOpen(true);
+    }
+  };
   const [lateNightEnabled, setLateNightEnabled] = useState(true);
   const [focusLeftSec, setFocusLeftSec] = useState<number | null>(null);
   const [focusLabel, setFocusLabel] = useState("专注学习");
@@ -31,6 +48,15 @@ export default function AmadeusCallOverlay() {
   const [worldline, setWorldline] = useState<WorldlineId>(() => {
     const saved = localStorage.getItem("amadeus.worldline");
     return saved === "alpha" || saved === "sg" ? saved : "beta";
+  });
+  const [scrambleDigits, setScrambleDigits] = useState<string | null>(null);
+  const [wlJumping, setWlJumping] = useState(false);
+  const [speaking, setSpeaking] = useState(false);
+  const [focusQuiet, setFocusQuiet] = useState(true);
+  const focusStartMinsRef = useRef<number>(25);
+  const [theme, setTheme] = useState<"lab-amber" | "cyber-blue" | "paper-night">(() => {
+    const saved = localStorage.getItem("amadeus.theme");
+    return saved === "cyber-blue" || saved === "paper-night" ? saved : "lab-amber";
   });
   const [notifyToast, setNotifyToast] = useState("");
   const [notifyPerm, setNotifyPerm] = useState<string>(() =>
@@ -69,6 +95,241 @@ export default function AmadeusCallOverlay() {
       delete document.body.dataset.ambiance;
     };
   }, []);
+
+  // Theme skin sync (data-theme on <body>)
+  useEffect(() => {
+    document.body.dataset.theme = theme;
+    localStorage.setItem("amadeus.theme", theme);
+  }, [theme]);
+
+  // Global <audio> playback listener for Speaking Visualizer
+  useEffect(() => {
+    let activeCount = 0;
+    const onPlay = (e: Event) => {
+      if (e.target instanceof HTMLAudioElement) {
+        activeCount += 1;
+        setSpeaking(true);
+      }
+    };
+    const onStop = (e: Event) => {
+      if (e.target instanceof HTMLAudioElement) {
+        activeCount = Math.max(0, activeCount - 1);
+        if (activeCount === 0) setSpeaking(false);
+      }
+    };
+    document.addEventListener("play", onPlay, true);
+    document.addEventListener("pause", onStop, true);
+    document.addEventListener("ended", onStop, true);
+    return () => {
+      document.removeEventListener("play", onPlay, true);
+      document.removeEventListener("pause", onStop, true);
+      document.removeEventListener("ended", onStop, true);
+    };
+  }, []);
+
+  // Focus Companion Quiet Mode class on <body>
+  useEffect(() => {
+    const active = focusLeftSec !== null && focusQuiet;
+    document.body.classList.toggle("am-focus-active", active);
+    return () => {
+      document.body.classList.remove("am-focus-active");
+    };
+  }, [focusLeftSec, focusQuiet]);
+
+  // Layered CRT worldline-shift sound: tries optional local custom SFX first
+  // (frontend/public/sfx/worldline_shift.wav/.mp3, gitignored), otherwise plays
+  // an original Web Audio synthesized tube-click + low warp sweep + lock chime.
+  const playWorldlineChime = () => {
+    try {
+      const custom = new Audio("/sfx/worldline_shift.mp3");
+      custom.volume = 0.45;
+      custom.play().catch(() => {
+        const wav = new Audio("/sfx/worldline_shift.wav");
+        wav.volume = 0.45;
+        wav.play().catch(() => playSynthWorldlineShift());
+      });
+    } catch {
+      playSynthWorldlineShift();
+    }
+  };
+
+  // Original cold analog-sci-fi worldline shift sound:
+  // 1) subtle detuned CRT hum + crisp Nixie relay ticks during scramble
+  // 2) brief reverse-envelope vacuum swell leading into lock-in
+  // 3) icy metallic FM upward sweep ("shing") fed into a cold procedural reverb tail
+  const playSynthWorldlineShift = () => {
+    try {
+      const AudioCtx =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      if (!AudioCtx) return;
+      const ctx = new AudioCtx();
+      const nowT = ctx.currentTime;
+      const totalDur = 0.56;
+
+      // Master bus
+      const master = ctx.createGain();
+      master.gain.setValueAtTime(0.62, nowT);
+      master.connect(ctx.destination);
+
+      // Procedural cold reverb tail (tiny stereo damped noise IR, zero assets)
+      const irLen = Math.floor(ctx.sampleRate * 0.95);
+      const irBuf = ctx.createBuffer(2, irLen, ctx.sampleRate);
+      for (let ch = 0; ch < 2; ch++) {
+        const d = irBuf.getChannelData(ch);
+        for (let i = 0; i < irLen; i++) {
+          const decay = Math.pow(1 - i / irLen, 2.7);
+          d[i] = (Math.random() * 2 - 1) * decay;
+        }
+      }
+      const reverb = ctx.createConvolver();
+      reverb.buffer = irBuf;
+      const revHP = ctx.createBiquadFilter();
+      revHP.type = "highpass";
+      revHP.frequency.setValueAtTime(420, nowT);
+      const revWet = ctx.createGain();
+      revWet.gain.setValueAtTime(0.38, nowT);
+      reverb.connect(revHP);
+      revHP.connect(revWet);
+      revWet.connect(master);
+
+      // 1. Dark detuned CRT transformer hum
+      const hum1 = ctx.createOscillator();
+      const hum2 = ctx.createOscillator();
+      const humLP = ctx.createBiquadFilter();
+      const humGain = ctx.createGain();
+      hum1.type = "sawtooth";
+      hum2.type = "sawtooth";
+      hum1.frequency.setValueAtTime(64, nowT);
+      hum1.frequency.exponentialRampToValueAtTime(48, nowT + totalDur);
+      hum2.frequency.setValueAtTime(66.9, nowT);
+      hum2.frequency.exponentialRampToValueAtTime(50.2, nowT + totalDur);
+      humLP.type = "lowpass";
+      humLP.frequency.setValueAtTime(200, nowT);
+      humGain.gain.setValueAtTime(0.0001, nowT);
+      humGain.gain.linearRampToValueAtTime(0.075, nowT + 0.06);
+      humGain.gain.exponentialRampToValueAtTime(0.0001, nowT + totalDur + 0.06);
+      hum1.connect(humLP);
+      hum2.connect(humLP);
+      humLP.connect(humGain);
+      humGain.connect(master);
+      hum1.start(nowT);
+      hum2.start(nowT);
+      hum1.stop(nowT + totalDur + 0.08);
+      hum2.stop(nowT + totalDur + 0.08);
+
+      // Shared dry impulse for mechanical relay clicks
+      const tickLen = Math.floor(ctx.sampleRate * 0.011);
+      const tickBuf = ctx.createBuffer(1, tickLen, ctx.sampleRate);
+      const td = tickBuf.getChannelData(0);
+      for (let i = 0; i < tickLen; i++) {
+        td[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / tickLen, 2.9);
+      }
+      for (let i = 0; i < 11; i++) {
+        const t = nowT + i * 0.043 + (Math.random() - 0.5) * 0.005;
+        const src = ctx.createBufferSource();
+        src.buffer = tickBuf;
+        const bp = ctx.createBiquadFilter();
+        bp.type = "bandpass";
+        bp.frequency.setValueAtTime(1250 + Math.random() * 1400, t);
+        bp.Q.setValueAtTime(3.1, t);
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(i < 2 ? 0.09 : 0.045 + Math.random() * 0.03, t);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + 0.013);
+        src.connect(bp);
+        bp.connect(g);
+        g.connect(master);
+        src.start(t);
+      }
+
+      // 2. Brief reverse-envelope vacuum suck-in leading into the lock-in
+      const revLen = Math.floor(ctx.sampleRate * 0.22);
+      const revBuf = ctx.createBuffer(1, revLen, ctx.sampleRate);
+      const rd = revBuf.getChannelData(0);
+      for (let i = 0; i < revLen; i++) {
+        const p = i / revLen;
+        rd[i] = (Math.random() * 2 - 1) * Math.pow(p, 2.4);
+      }
+      const suck = ctx.createBufferSource();
+      suck.buffer = revBuf;
+      const suckBP = ctx.createBiquadFilter();
+      suckBP.type = "bandpass";
+      const suckStart = nowT + totalDur - 0.25;
+      suckBP.frequency.setValueAtTime(380, suckStart);
+      suckBP.frequency.exponentialRampToValueAtTime(2900, suckStart + 0.21);
+      suckBP.Q.setValueAtTime(2.6, suckStart);
+      const suckGain = ctx.createGain();
+      suckGain.gain.setValueAtTime(0.09, suckStart);
+      suck.connect(suckBP);
+      suckBP.connect(suckGain);
+      suckGain.connect(master);
+      suckGain.connect(reverb);
+      suck.start(suckStart);
+
+      // 3. Icy metallic FM glass-fork upward sweep ("shing") + cold reverb tail
+      const lockT = nowT + totalDur - 0.04;
+      const carrier = ctx.createOscillator();
+      const mod = ctx.createOscillator();
+      const modGain = ctx.createGain();
+      const cBP = ctx.createBiquadFilter();
+      const cGain = ctx.createGain();
+
+      carrier.type = "sine";
+      mod.type = "sine";
+      // Non-integer ratio (2.76) creates glassy / metallic overtones
+      carrier.frequency.setValueAtTime(520, lockT);
+      carrier.frequency.exponentialRampToValueAtTime(1580, lockT + 0.16);
+      mod.frequency.setValueAtTime(520 * 2.76, lockT);
+      mod.frequency.exponentialRampToValueAtTime(1580 * 2.76, lockT + 0.16);
+
+      modGain.gain.setValueAtTime(980, lockT);
+      modGain.gain.exponentialRampToValueAtTime(90, lockT + 0.24);
+
+      cBP.type = "bandpass";
+      cBP.frequency.setValueAtTime(1850, lockT);
+      cBP.Q.setValueAtTime(1.1, lockT);
+
+      cGain.gain.setValueAtTime(0.0001, lockT);
+      cGain.gain.linearRampToValueAtTime(0.11, lockT + 0.02);
+      cGain.gain.exponentialRampToValueAtTime(0.0001, lockT + 0.36);
+
+      mod.connect(modGain);
+      modGain.connect(carrier.frequency);
+      carrier.connect(cBP);
+      cBP.connect(cGain);
+      cGain.connect(master);
+      cGain.connect(reverb);
+
+      mod.start(lockT);
+      carrier.start(lockT);
+      mod.stop(lockT + 0.38);
+      carrier.stop(lockT + 0.38);
+
+      window.setTimeout(() => void ctx.close().catch(() => {}), 1800);
+    } catch {
+      /* ignore audio block */
+    }
+  };
+
+  const switchWorldline = (next: WorldlineId) => {
+    if (next === worldline && !wlJumping) return;
+    setWorldline(next);
+    setWlJumping(true);
+    playWorldlineChime();
+    let ticks = 0;
+    const totalTicks = 13;
+    const iv = window.setInterval(() => {
+      ticks += 1;
+      if (ticks >= totalTicks) {
+        window.clearInterval(iv);
+        setScrambleDigits(null);
+        setWlJumping(false);
+        return;
+      }
+      const d = () => Math.floor(Math.random() * 10);
+      setScrambleDigits(`${d()}.${d()}${d()}${d()}${d()}${d()}${d()}`);
+    }, 42);
+  };
 
   const fetchDmails = async () => {
     try {
@@ -164,8 +425,15 @@ export default function AmadeusCallOverlay() {
   useEffect(() => {
     if (focusLeftSec === null) return;
     if (focusLeftSec <= 0) {
+      const doneMins = focusStartMinsRef.current;
+      const doneLabel = focusLabel;
       setFocusLeftSec(null);
-      startRing("focus_done", `刚刚完成了「${focusLabel}」专注计时`);
+      void fetch(`${API_BASE}/amadeus_focus/log`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ minutes: doneMins, label: doneLabel }),
+      }).catch(() => {});
+      startRing("focus_done", `刚刚完成了「${doneLabel}」（${doneMins} 分钟）专注计时`);
       return;
     }
     const t = window.setTimeout(() => setFocusLeftSec((s) => (s === null ? null : s - 1)), 1000);
@@ -450,9 +718,10 @@ export default function AmadeusCallOverlay() {
   };
 
   const startTimer = (mins: number, label: string) => {
+    focusStartMinsRef.current = mins;
     setFocusLabel(label);
     setFocusLeftSec(mins * 60);
-    setMenuOpen(false);
+    closeNixieMenu();
   };
 
   const hh = String(now.getHours()).padStart(2, "0");
@@ -468,16 +737,45 @@ export default function AmadeusCallOverlay() {
 
   return (
     <>
+      {wlJumping && <div className="am-worldline-flash" aria-hidden="true" />}
+      {speaking && (
+        <>
+          <div className="am-speaking-halo" aria-hidden="true" />
+          <div className="am-speaking-pill" aria-label="Amadeus 正在说话">
+            <span className="am-wave-bars" aria-hidden="true">
+              <i /><i /><i /><i /><i />
+            </span>
+            <span>SPEAKING</span>
+          </div>
+        </>
+      )}
+      {focusLeftSec !== null && focusQuiet && (
+        <div className="am-focus-banner">
+          <span>⏱ {focusLabel} · 剩余 {timerText}</span>
+          <button
+            type="button"
+            onClick={() => setFocusQuiet(false)}
+          >
+            恢复聊天区
+          </button>
+          <button
+            type="button"
+            onClick={() => setFocusLeftSec(null)}
+          >
+            结束
+          </button>
+        </div>
+      )}
       {/* Authentic Steins;Gate Nixie-tube Divergence Meter & Call Control */}
       <div className="am-nixie-bar">
         <button
           type="button"
           className="am-nixie-meter"
-          onClick={() => setMenuOpen((o) => !o)}
+          onClick={toggleNixieMenu}
           title="世界线变动率探测仪 · 点击打开主动来电与专注计时"
         >
           <span className="am-nixie-tubes" aria-label={`世界线变动率 ${WORLDLINES[worldline].digits}`}>
-            {WORLDLINES[worldline].digits.split("").map((ch, idx) => (
+            {(scrambleDigits ?? WORLDLINES[worldline].digits).split("").map((ch, idx) => (
               <span
                 key={idx}
                 className={`am-nixie-tube ${ch === "." ? "is-dot" : ""}`}
@@ -507,7 +805,7 @@ export default function AmadeusCallOverlay() {
         </button>
 
         {menuOpen && (
-          <div className="am-nixie-menu">
+          <div className={`am-nixie-menu${menuClosing ? " is-closing" : ""}`}>
             <div className="am-nixie-menu-title">AMADEUS CALL &amp; FOCUS</div>
             <button
               type="button"
@@ -565,15 +863,31 @@ export default function AmadeusCallOverlay() {
               </button>
             </div>
             <div className="am-nixie-divider" />
-            <div className="am-nixie-row" title="切换世界线配色（仅改界面与辉光管，不动人设）">
+            <div className="am-nixie-row" title="切换世界线配色（含时空跃迁动画，不动人设）">
               {(["alpha", "beta", "sg"] as WorldlineId[]).map((id) => (
                 <button
                   key={id}
                   type="button"
                   className={`am-nixie-chip ${worldline === id ? "active" : ""}`}
-                  onClick={() => setWorldline(id)}
+                  onClick={() => switchWorldline(id)}
                 >
                   {WORLDLINES[id].label}
+                </button>
+              ))}
+            </div>
+            <div className="am-nixie-row" style={{ marginTop: 4 }} title="切换主题皮肤（详见 docs/THEMING_ZH.md）">
+              {([
+                { id: "lab-amber", label: "Lab 琥珀" },
+                { id: "cyber-blue", label: "冰蓝" },
+                { id: "paper-night", label: "纸感" },
+              ] as const).map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  className={`am-nixie-chip ${theme === t.id ? "active" : ""}`}
+                  onClick={() => setTheme(t.id)}
+                >
+                  {t.label}
                 </button>
               ))}
             </div>

@@ -32,6 +32,15 @@ const MODE_LABELS: { id: AgentMode; label: string; hint: string }[] = [
 
 export default function WorkspaceAgentDrawer() {
   const [open, setOpen] = useState(false);
+  const [closing, setClosing] = useState(false);
+  const closeDrawer = () => {
+    if (closing) return;
+    setClosing(true);
+    window.setTimeout(() => {
+      setOpen(false);
+      setClosing(false);
+    }, 210);
+  };
   const [workspace, setWorkspace] = useState("workspace");
   const [mode, setMode] = useState<AgentMode>("ask");
   const [files, setFiles] = useState<FileEntry[]>([]);
@@ -194,8 +203,8 @@ export default function WorkspaceAgentDrawer() {
       {/* Lightweight Workspace Settings Drawer (no separate chat) */}
       {open && (
         <div
-          className="am-profile-backdrop"
-          onClick={() => setOpen(false)}
+          className={`am-profile-backdrop${closing ? " is-closing" : ""}`}
+          onClick={closeDrawer}
           role="dialog"
           aria-modal="true"
           aria-label="工作区设置"
@@ -220,7 +229,7 @@ export default function WorkspaceAgentDrawer() {
                 <button
                   type="button"
                   className="close-button"
-                  onClick={() => setOpen(false)}
+                  onClick={closeDrawer}
                   aria-label="关闭"
                 >
                   ×

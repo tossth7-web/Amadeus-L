@@ -4929,6 +4929,174 @@ def amadeus_ambiance():
         return jsonify({"ok": False, "error": str(exc)}), 500
 
 
+# ---------------- Focus Companion Log & LAB Timeline ----------------
+def _focus_log_path() -> Path:
+    return Path(__file__).resolve().parent / "data" / "focus_log.json"
+
+
+def _load_focus_log() -> list[dict]:
+    p = _focus_log_path()
+    if not p.exists():
+        return []
+    try:
+        data = json.loads(p.read_text(encoding="utf-8"))
+        return data if isinstance(data, list) else []
+    except Exception:
+        return []
+
+
+@application.route("/amadeus_focus/log", methods=["POST"])
+def amadeus_focus_log():
+    try:
+        from datetime import datetime
+        body = request.get_json(silent=True) or {}
+        minutes = int(body.get("minutes") or 0)
+        if minutes <= 0 or minutes > 480:
+            return jsonify({"ok": False, "error": "minutes 须在 1–480 之间"}), 400
+        label = str(body.get("label") or f"专注 {minutes} 分钟").strip()[:60]
+        now = datetime.now()
+        entries = _load_focus_log()
+        entries.append({
+            "minutes": minutes,
+            "label": label,
+            "date": now.strftime("%Y-%m-%d"),
+            "finished_at": now.strftime("%Y-%m-%d %H:%M"),
+        })
+        entries = entries[-300:]
+        p = _focus_log_path()
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(json.dumps(entries, ensure_ascii=False, indent=2), encoding="utf-8")
+        return jsonify({"ok": True, "entry": entries[-1]})
+    except Exception as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 500
+
+
+@application.route("/amadeus_focus/stats", methods=["GET"])
+def amadeus_focus_stats():
+    try:
+        from datetime import datetime, timedelta
+        now = datetime.now()
+        today = now.strftime("%Y-%m-%d")
+        week_start = (now - timedelta(days=6)).strftime("%Y-%m-%d")
+        entries = _load_focus_log()
+        today_m = sum(int(e.get("minutes") or 0) for e in entries if e.get("date") == today)
+        week_m = sum(int(e.get("minutes") or 0) for e in entries if str(e.get("date") or "") >= week_start)
+        return jsonify({
+            "ok": True,
+            "today_minutes": today_m,
+            "week_minutes": week_m,
+            "total_sessions": len(entries),
+        })
+    except Exception as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 500
+
+
+@application.route("/amadeus_timeline", methods=["GET"])
+def amadeus_timeline():
+    """Aggregate read-only LAB memory milestones chronologically."""
+    try:
+        import sqlite3
+        from datetime import datetime
+        data_dir = Path(__file__).resolve().parent / "data"
+        items: list[dict] = []
+
+        first_date = ""
+        total_msgs = 0
+        days_together = 0
+        db_path = data_dir / "memory.db"
+        if db_path.exists():
+            con = sqlite3.connect(str(db_path))
+            try:
+                cur = con.cursor()
+                cur.execute("SELECT COUNT(*), MIN(created_at) FROM messages")
+                row = cur.fetchone()
+                if row:
+                    total_msgs = int(row[0] or 0)
+                    first_raw = str(row[1] or "")
+                    if first_raw:
+                        first_date = first_raw[:10]
+                        try:
+                            d0 = datetime.strptime(first_date, "%Y-%m-%d")
+                            days_together = max(1, (datetime.now() - d0).days + 1)
+                        except ValueError:
+                            pass
+                        items.append({
+                            "date": first_date,
+                            "kind": "milestone",
+                            "title": "初次上线 · Amadeus 连接建立",
+                            "detail": f"共记录 {total_msgs} 条对话，已陪伴 {days_together} 天",
+                        })
+            finally:
+                con.close()
+
+        trust_score = 0
+        try:
+            t_txt = (data_dir / "trust.txt").read_text(encoding="utf-8-sig").strip()
+            trust_score = int(float(t_txt))
+        except Exception:
+            pass
+
+        try:
+            import observations
+            for n in observations.list_notes(limit=8):
+                items.append({
+                    "date": str(n.get("date") or ""),
+                    "kind": "observation",
+                    "title": "观察笔记",
+                    "detail": str(n.get("text") or ""),
+                })
+        except Exception:
+            pass
+
+        try:
+            import open_loops
+            for lp in open_loops.list_loops(include_closed=True):
+                if lp.get("status") == "closed":
+                    items.append({
+                        "date": str(lp.get("closed_at") or lp.get("created_at") or "")[:10],
+                        "kind": "loop",
+                        "title": "已完成事项",
+                        "detail": str(lp.get("title") or ""),
+                    })
+        except Exception:
+            pass
+
+        for e in _load_focus_log()[-10:]:
+            items.append({
+                "date": str(e.get("date") or ""),
+                "kind": "focus",
+                "title": f"专注陪跑 {int(e.get('minutes') or 0)} 分钟",
+                "detail": str(e.get("label") or ""),
+            })
+
+        try:
+            import special_days
+            mmdd = datetime.now().strftime("%m-%d")
+            for sd in special_days.list_days():
+                if sd.get("mmdd") == mmdd:
+                    items.append({
+                        "date": datetime.now().strftime("%Y-%m-%d"),
+                        "kind": "special",
+                        "title": f"特别的日子 · {sd.get('title')}",
+                        "detail": str(sd.get("note") or ""),
+                    })
+        except Exception:
+            pass
+
+        items = [it for it in items if it.get("date")]
+        items.sort(key=lambda x: str(x.get("date") or ""), reverse=True)
+        return jsonify({
+            "ok": True,
+            "first_date": first_date,
+            "total_messages": total_msgs,
+            "days_together": days_together,
+            "trust_score": trust_score,
+            "items": items[:24],
+        })
+    except Exception as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 500
+
+
 # Start background safety daemons (fail-soft)
 try:
     import auto_backup as _auto_backup

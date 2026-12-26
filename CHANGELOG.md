@@ -3,6 +3,25 @@
 All notable changes in the **Amadeus-L Plus (`plus-enhanced`)** fork are documented here.
 Base upstream: [`cmh95209/Amadeus-L`](https://github.com/cmh95209/Amadeus-L) (**GNU AGPL-3.0**).
 
+## v3.6.0-plus.2 (2026-12-26)
+
+### Added
+- **世界线切换「时空跃迁」过场动画 & 原创冷冽合成音效**：切换 `α / β / S;G` 时辉光管高速滚屏、CRT 扫描线微闪，并配有原创 Web Audio 合成音效（CRT 变压器低鸣 + 机械继电器咔哒 + 反向吸气感 + 冰冷 FM 玻璃泛音上挑与冷混响尾音）；同时支持用户本地自备 `frontend/public/sfx/worldline_shift.mp3/.wav`（已加入 `.gitignore`）。
+- **说话声波律动 / 呼吸光环 (`Speaking Visualizer`)**：自动监听页面 `<audio>` 播放，红莉栖开口时舞台背后浮现柔和呼吸光环，左下角显示 5 柱声波条。
+- **学习 / 番茄钟「陪跑安静模式」 + 专注统计**：启动专注后弱化聊天干扰并弹出顶部极简倒计时条；新增 `POST /amadeus_focus/log` 与 `GET /amadeus_focus/stats`（写入已忽略的 `backend/data/focus_log.json`）。
+- **LAB 观测时间轴回忆卡片**：新增只读聚合接口 `GET /amadeus_timeline`，在「记忆档案」抽屉展示陪伴天数、羁绊值、本周专注时长与竖向里程碑时间轴。
+- **可扩展主题皮肤与文档 (`docs/THEMING_ZH.md`)**：辉光管菜单新增 `Lab 琥珀 / 冰蓝 / 纸感` 3 套内置主题一键切换。
+- **情绪联动语音参数 (`backend/tts.py`)**：根据红莉栖当前心情（`feelings.py`）与深夜时段微调 GPT-SoVITS 的 `speed_factor` (`0.90–1.10`) 与 `temperature` (`0.58–0.82`)，可用 `AMADEUS_MOOD_VOICE=0` 关闭。
+
+### Changed
+- **桌角迷你挂件模式 (`body.am-mini-mode`) 精修**：全屏 Live2D 角色 + 居中紧凑辉光管 + 底部半透明台词与极简输入浮窗，适合常驻桌面角落陪伴。
+- **抽屉、辉光管与弹窗滑入/滑出动画**：`MemoryProfileDrawer`、`WorkspaceAgentDrawer` 与辉光管菜单补齐平滑滑入/滑出、卡片错峰入场及设置弹窗浮入动画（支持 `prefers-reduced-motion`）。
+- **纯 CSS 全套质感轻精修**：统一滚动条、设置弹窗卡片、右侧抽屉磨砂深度、顶栏工具按钮、输入框按钮与空状态层级。
+
+### Fixed
+- 修复 `联网开` 时 `_pretend_lookup_net` 重写提示导致模型漏答正文、输出“不是搜出来的”免责声明的问题。
+- 修复顶栏辉光管与底部 Dock 的 `z-index` 遮挡设置弹窗的问题。
+
 ## v3.6.0-plus.1 (2026-12-25)
 
 ### Added

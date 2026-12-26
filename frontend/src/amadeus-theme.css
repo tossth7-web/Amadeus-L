@@ -1864,13 +1864,79 @@ body.am-mini-mode .conversation-rail,
 body.am-mini-mode .chat-sidebar,
 body.am-mini-mode aside.sidebar,
 body.am-mini-mode .am-profile-fab,
-body.am-mini-mode .am-agent-fab {
+body.am-mini-mode .am-agent-fab,
+body.am-mini-mode .chat-toolbar,
+body.am-mini-mode .brand,
+body.am-mini-mode .app-footer {
   display: none !important;
 }
 
 body.am-mini-mode .app-shell,
 body.am-mini-mode .workspace {
   grid-template-columns: minmax(0, 1fr) !important;
+  position: relative !important;
+}
+
+body.am-mini-mode .character-stage {
+  height: 100vh !important;
+  min-height: 100vh !important;
+}
+
+body.am-mini-mode .am-nixie-bar {
+  left: 50% !important;
+  top: 10px !important;
+  transform: translateX(-50%) scale(0.86) !important;
+  transform-origin: top center !important;
+}
+
+body.am-mini-mode .chat-panel {
+  position: fixed !important;
+  left: 10px !important;
+  right: 10px !important;
+  bottom: 10px !important;
+  height: auto !important;
+  max-height: 36vh !important;
+  border-radius: 16px !important;
+  border: 1px solid rgba(255, 244, 214, 0.14) !important;
+  background: rgba(11, 11, 16, 0.78) !important;
+  backdrop-filter: blur(18px) !important;
+  -webkit-backdrop-filter: blur(18px) !important;
+  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.56) !important;
+  z-index: 18 !important;
+}
+
+body.am-mini-mode .messages {
+  padding: 10px 12px 6px !important;
+  max-height: 18vh !important;
+}
+
+body.am-mini-mode .message-actions,
+body.am-mini-mode .message-meta {
+  display: none !important;
+}
+
+body.am-mini-mode .bubble,
+body.am-mini-mode .message .bubble {
+  font-size: 13px !important;
+  line-height: 1.5 !important;
+  padding: 8px 11px !important;
+}
+
+body.am-mini-mode .composer {
+  margin: 4px 8px 8px !important;
+  padding: 6px 8px !important;
+  border-radius: 12px !important;
+}
+
+body.am-mini-mode .am-speaking-halo {
+  width: 100vw !important;
+}
+
+body.am-mini-mode .am-speaking-pill {
+  left: 50% !important;
+  bottom: auto !important;
+  top: 52px !important;
+  transform: translateX(-50%) !important;
 }
 
 /* ---------- Worldline Themes (Alpha / Beta / S;G) ---------- */
@@ -2394,4 +2460,649 @@ body[data-ambiance="special"] .live2d-container::before {
   letter-spacing: 0.06em !important;
   color: var(--am-accent-bright) !important;
   opacity: 0.9;
+}
+
+/* ============================================================================
+   Unified Lab Surface Polish (Pure CSS — Zero TSX changes)
+   Settings Modal + Drawers + Toolbar + Composer + Empty State + Scrollbars
+   ========================================================================== */
+
+/* 1. Thin, quiet scrollbars everywhere (messages, drawers, modals) */
+.messages,
+.settings-modal,
+.settings-modal .modal-body,
+.am-profile-body,
+.am-agent-body,
+.am-todo-body {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 244, 214, 0.16) transparent;
+}
+
+.messages::-webkit-scrollbar,
+.settings-modal::-webkit-scrollbar,
+.am-profile-body::-webkit-scrollbar,
+.am-agent-body::-webkit-scrollbar,
+.am-todo-body::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.messages::-webkit-scrollbar-track,
+.settings-modal::-webkit-scrollbar-track,
+.am-profile-body::-webkit-scrollbar-track,
+.am-agent-body::-webkit-scrollbar-track,
+.am-todo-body::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.messages::-webkit-scrollbar-thumb,
+.settings-modal::-webkit-scrollbar-thumb,
+.am-profile-body::-webkit-scrollbar-thumb,
+.am-agent-body::-webkit-scrollbar-thumb,
+.am-todo-body::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: rgba(255, 244, 214, 0.14);
+}
+
+.messages::-webkit-scrollbar-thumb:hover,
+.settings-modal::-webkit-scrollbar-thumb:hover,
+.am-profile-body::-webkit-scrollbar-thumb:hover,
+.am-agent-body::-webkit-scrollbar-thumb:hover,
+.am-todo-body::-webkit-scrollbar-thumb:hover {
+  background: rgba(229, 166, 75, 0.42);
+}
+
+/* 2. Settings Modal — unify with Drawer card language */
+.modal {
+  border: 1px solid rgba(255, 244, 214, 0.13) !important;
+  box-shadow:
+    0 32px 96px rgba(0, 0, 0, 0.72),
+    inset 0 1px 0 rgba(255, 255, 255, 0.06) !important;
+}
+
+.settings-modal > .modal-heading {
+  padding-bottom: 14px;
+  border-bottom: 1px solid rgba(255, 244, 214, 0.08);
+}
+
+.settings-modal #settings-title {
+  letter-spacing: 0.02em;
+}
+
+.settings-sections {
+  padding: 4px !important;
+  gap: 3px !important;
+  border: 1px solid rgba(255, 244, 214, 0.09) !important;
+  background: rgba(9, 9, 13, 0.85) !important;
+}
+
+.settings-sections button {
+  transition: background 140ms ease, color 140ms ease, box-shadow 140ms ease !important;
+  letter-spacing: 0.015em;
+}
+
+.settings-sections button:hover:not([aria-pressed="true"]) {
+  color: rgba(246, 241, 230, 0.92) !important;
+  background: rgba(255, 244, 214, 0.05) !important;
+}
+
+.settings-modal :is(.settings-card, .personality-section, .settings-group, .sampling-row) {
+  border-color: rgba(255, 244, 214, 0.08) !important;
+}
+
+.settings-modal .settings-card {
+  border-radius: 14px !important;
+  background: rgba(18, 18, 24, 0.68) !important;
+  transition: border-color 160ms ease;
+}
+
+.settings-modal .settings-card:hover {
+  border-color: rgba(255, 244, 214, 0.14) !important;
+}
+
+.settings-toggle.on {
+  background: rgba(229, 166, 75, 0.24) !important;
+  border-color: rgba(229, 166, 75, 0.55) !important;
+}
+
+.settings-toggle.on .settings-toggle-knob::after {
+  background: var(--am-accent-bright) !important;
+}
+
+.settings-modal .sampling-slider {
+  accent-color: var(--am-accent);
+}
+
+/* 3. Right Drawers — unified glass depth & subtle card hover */
+.am-profile-drawer,
+.am-agent-drawer,
+.am-todo-drawer {
+  background: rgba(13, 13, 18, 0.94) !important;
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border-left: 1px solid rgba(255, 244, 214, 0.12) !important;
+  box-shadow: -24px 0 70px rgba(0, 0, 0, 0.66) !important;
+}
+
+.am-profile-head,
+.am-agent-head,
+.am-todo-head {
+  border-bottom: 1px solid rgba(255, 244, 214, 0.08) !important;
+}
+
+.am-profile-card,
+.am-agent-card {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.03);
+  transition: border-color 160ms ease, background 160ms ease;
+}
+
+.am-profile-card:hover,
+.am-agent-card:hover {
+  border-color: rgba(229, 166, 75, 0.24) !important;
+  background: rgba(21, 21, 28, 0.78) !important;
+}
+
+/* 4. Top Chat Toolbar & Action Pills */
+.chat-toolbar {
+  border-bottom: 1px solid rgba(255, 244, 214, 0.07) !important;
+  background: rgba(10, 10, 14, 0.72) !important;
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+}
+
+.chat-toolbar h2 {
+  letter-spacing: 0.015em;
+  color: rgba(248, 243, 233, 0.96);
+}
+
+.chat-toolbar button {
+  transition: background 140ms ease, border-color 140ms ease, color 140ms ease !important;
+}
+
+.chat-toolbar button:hover:not(:disabled) {
+  border-color: rgba(229, 166, 75, 0.34) !important;
+  background: rgba(229, 166, 75, 0.1) !important;
+}
+
+/* 5. Composer Controls — crisp pill cohesion */
+.composer :is(.web-toggle, .poke-button, .attach-button) {
+  border-radius: 10px !important;
+  transition: background 140ms ease, border-color 140ms ease, color 140ms ease, transform 100ms ease !important;
+}
+
+.composer :is(.web-toggle, .poke-button, .attach-button):active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.composer .web-toggle.on {
+  background: rgba(68, 178, 134, 0.16) !important;
+  border-color: rgba(84, 204, 156, 0.42) !important;
+  color: #a8f0cf !important;
+}
+
+.composer button[type="submit"],
+.composer .send-button {
+  border-radius: 10px !important;
+  transition: filter 140ms ease, transform 100ms ease !important;
+}
+
+.composer button[type="submit"]:hover:not(:disabled),
+.composer .send-button:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+
+/* 6. Empty State — calm, restrained Lab welcome */
+.empty-state {
+  max-width: 440px;
+  margin-inline: auto;
+  padding: 40px 24px !important;
+  animation: am-msg-in 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.empty-state span {
+  font-size: 11px !important;
+  letter-spacing: 0.12em !important;
+  text-transform: uppercase;
+  color: var(--am-accent-bright) !important;
+  opacity: 0.86;
+}
+
+.empty-state h3 {
+  font-size: 20px !important;
+  font-weight: 600 !important;
+  letter-spacing: 0.015em;
+  color: rgba(248, 243, 233, 0.95) !important;
+  margin-top: 8px;
+}
+
+.empty-state p {
+  font-size: 13.5px !important;
+  line-height: 1.7 !important;
+  color: rgba(220, 214, 202, 0.68) !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .empty-state {
+    animation: none !important;
+  }
+}
+
+/* ============================================================================
+   Drawer & Card Slide-In / Slide-Out Animations
+   ========================================================================== */
+@keyframes am-backdrop-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes am-backdrop-out {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
+@keyframes am-drawer-slide-in {
+  from {
+    opacity: 0.7;
+    transform: translateX(100%);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes am-drawer-slide-out {
+  from {
+    opacity: 1;
+    transform: translateX(0);
+  }
+  to {
+    opacity: 0.65;
+    transform: translateX(100%);
+  }
+}
+
+@keyframes am-card-slide-in {
+  from {
+    opacity: 0;
+    transform: translateX(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes am-modal-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.am-profile-backdrop {
+  animation: am-backdrop-in 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.am-profile-backdrop.is-closing {
+  animation: am-backdrop-out 210ms cubic-bezier(0.4, 0, 1, 1) both;
+  pointer-events: none;
+}
+
+.am-profile-backdrop > .am-profile-drawer {
+  animation: am-drawer-slide-in 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform, opacity;
+}
+
+.am-profile-backdrop.is-closing > .am-profile-drawer {
+  animation: am-drawer-slide-out 200ms cubic-bezier(0.4, 0, 1, 1) both;
+}
+
+/* Subtle staggered card slide-in inside drawers */
+.am-profile-drawer .am-profile-body > .am-profile-card,
+.am-profile-drawer .am-profile-body > .am-agent-card {
+  animation: am-card-slide-in 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.am-profile-drawer .am-profile-body > :nth-child(1) { animation-delay: 40ms; }
+.am-profile-drawer .am-profile-body > :nth-child(2) { animation-delay: 75ms; }
+.am-profile-drawer .am-profile-body > :nth-child(3) { animation-delay: 110ms; }
+.am-profile-drawer .am-profile-body > :nth-child(4) { animation-delay: 145ms; }
+.am-profile-drawer .am-profile-body > :nth-child(5) { animation-delay: 180ms; }
+.am-profile-drawer .am-profile-body > :nth-child(n+6) { animation-delay: 210ms; }
+
+/* Settings / Modal entrance animation */
+.modal-backdrop {
+  animation: am-backdrop-in 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.modal-backdrop > .modal {
+  animation: am-modal-in 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .am-profile-backdrop,
+  .am-profile-backdrop.is-closing,
+  .am-profile-backdrop > .am-profile-drawer,
+  .am-profile-backdrop.is-closing > .am-profile-drawer,
+  .am-profile-drawer .am-profile-body > .am-profile-card,
+  .am-profile-drawer .am-profile-body > .am-agent-card,
+  .modal-backdrop,
+  .modal-backdrop > .modal {
+    animation: none !important;
+  }
+}
+
+/* ============================================================================
+   Nixie Divergence Meter & Dropdown Menu Slide-In / Slide-Out Animations
+   ========================================================================== */
+@keyframes am-nixie-menu-in {
+  from {
+    opacity: 0;
+    transform: translateY(-10px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes am-nixie-menu-out {
+  from {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-8px) scale(0.97);
+  }
+}
+
+.am-nixie-bar {
+  animation: am-nixie-menu-in 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.am-nixie-menu {
+  transform-origin: top left;
+  animation: am-nixie-menu-in 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform, opacity;
+}
+
+.am-nixie-menu.is-closing {
+  animation: am-nixie-menu-out 185ms cubic-bezier(0.4, 0, 1, 1) both;
+  pointer-events: none;
+}
+
+.am-nixie-menu > .am-nixie-action,
+.am-nixie-menu > .am-nixie-row {
+  animation: am-card-slide-in 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.am-nixie-menu > :nth-child(2) { animation-delay: 25ms; }
+.am-nixie-menu > :nth-child(3) { animation-delay: 50ms; }
+.am-nixie-menu > :nth-child(4) { animation-delay: 75ms; }
+.am-nixie-menu > :nth-child(5) { animation-delay: 100ms; }
+.am-nixie-menu > :nth-child(n+6) { animation-delay: 125ms; }
+
+@media (prefers-reduced-motion: reduce) {
+  .am-nixie-bar,
+  .am-nixie-menu,
+  .am-nixie-menu.is-closing,
+  .am-nixie-menu > .am-nixie-action,
+  .am-nixie-menu > .am-nixie-row {
+    animation: none !important;
+  }
+}
+
+/* ============================================================================
+   Worldline Jump Flash, Speaking Visualizer, Focus Mode, Timeline & Themes
+   ========================================================================== */
+
+/* 1. Worldline Jump CRT Scanline Flash */
+@keyframes am-wl-flash {
+  0% { opacity: 0; }
+  18% { opacity: 0.45; }
+  45% { opacity: 0.12; }
+  72% { opacity: 0.3; }
+  100% { opacity: 0; }
+}
+
+.am-worldline-flash {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  pointer-events: none;
+  background:
+    repeating-linear-gradient(
+      0deg,
+      rgba(255, 255, 255, 0.06) 0px,
+      rgba(255, 255, 255, 0.06) 1px,
+      transparent 1px,
+      transparent 3px
+    ),
+    radial-gradient(circle at 30% 18%, color-mix(in srgb, var(--am-accent-bright) 34%, transparent), transparent 62%);
+  animation: am-wl-flash 560ms ease-out both;
+}
+
+/* 2. Speaking Visualizer (Halo behind stage + sleek waveform pill) */
+@keyframes am-halo-breathe {
+  0%, 100% { opacity: 0.45; transform: scale(0.98); }
+  50% { opacity: 0.92; transform: scale(1.03); }
+}
+
+@keyframes am-wave-bar {
+  0%, 100% { height: 4px; opacity: 0.55; }
+  50% { height: 14px; opacity: 1; }
+}
+
+.am-speaking-halo {
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: clamp(320px, 42vw, 660px);
+  height: 100vh;
+  z-index: 2;
+  pointer-events: none;
+  background: radial-gradient(
+    ellipse 52% 42% at 50% 42%,
+    color-mix(in srgb, var(--am-accent) 22%, transparent),
+    transparent 68%
+  );
+  animation: am-halo-breathe 1.15s ease-in-out infinite;
+}
+
+.am-speaking-pill {
+  position: fixed;
+  left: 24px;
+  bottom: 104px;
+  z-index: 17;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  border: 1px solid var(--am-accent-border);
+  background: rgba(14, 14, 19, 0.86);
+  backdrop-filter: blur(12px);
+  color: var(--am-accent-bright);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  pointer-events: none;
+  animation: am-msg-in 180ms ease-out both;
+}
+
+.am-wave-bars {
+  display: inline-flex;
+  align-items: center;
+  gap: 2.5px;
+  height: 14px;
+}
+
+.am-wave-bars i {
+  display: block;
+  width: 2.5px;
+  height: 6px;
+  border-radius: 99px;
+  background: var(--am-accent-bright);
+  animation: am-wave-bar 0.72s ease-in-out infinite;
+}
+
+.am-wave-bars i:nth-child(2) { animation-delay: 0.12s; }
+.am-wave-bars i:nth-child(3) { animation-delay: 0.24s; }
+.am-wave-bars i:nth-child(4) { animation-delay: 0.1s; }
+.am-wave-bars i:nth-child(5) { animation-delay: 0.2s; }
+
+/* 3. Focus Companion Quiet Mode */
+body.am-focus-active .messages,
+body.am-focus-active .composer {
+  opacity: 0.28;
+  filter: blur(0.6px);
+  transition: opacity 280ms ease, filter 280ms ease;
+}
+
+body.am-focus-active .messages:hover,
+body.am-focus-active .composer:hover,
+body.am-focus-active .composer:focus-within {
+  opacity: 0.96;
+  filter: none;
+}
+
+.am-focus-banner {
+  position: fixed;
+  top: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 32;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--am-accent-border);
+  background: rgba(14, 14, 19, 0.9);
+  backdrop-filter: blur(14px);
+  color: var(--am-ink);
+  font-size: 12px;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5);
+  animation: am-nixie-menu-in 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.am-focus-banner button {
+  padding: 2px 8px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 244, 214, 0.16);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--am-accent-bright);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.am-focus-banner button:hover {
+  background: var(--am-accent-soft);
+}
+
+/* 4. LAB Memory Timeline */
+.am-timeline {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 10px;
+  padding-left: 6px;
+  border-left: 1px solid rgba(255, 244, 214, 0.12);
+}
+
+.am-timeline-item {
+  position: relative;
+  display: flex;
+  gap: 10px;
+  padding-left: 12px;
+}
+
+.am-timeline-dot {
+  position: absolute;
+  left: -4.5px;
+  top: 5px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--am-accent);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--am-accent) 60%, transparent);
+}
+
+.am-timeline-dot.is-special {
+  background: #ffd166;
+}
+
+.am-timeline-dot.is-focus {
+  background: #5ad4a4;
+}
+
+.am-timeline-content {
+  flex: 1;
+  min-width: 0;
+}
+
+.am-timeline-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--am-ink);
+}
+
+.am-timeline-head span {
+  font-size: 10.5px;
+  opacity: 0.58;
+  flex-shrink: 0;
+}
+
+.am-timeline-detail {
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--am-ink-muted);
+  margin-top: 2px;
+}
+
+/* 5. Built-in Extensible Themes (docs/THEMING_ZH.md) */
+body[data-theme="cyber-blue"] {
+  --am-bg: #070b12;
+  --am-bg-elevated: #0e141f;
+  --am-bg-hover: rgba(110, 195, 255, 0.08);
+  --am-ink: #eaf2fb;
+  --am-ink-muted: #93a7be;
+  --am-border: rgba(130, 190, 255, 0.12);
+  --am-border-strong: rgba(130, 190, 255, 0.22);
+  --am-accent: #4fb3ec;
+  --am-accent-bright: #8ad6ff;
+  --am-accent-soft: rgba(79, 179, 236, 0.15);
+  --am-accent-border: rgba(79, 179, 236, 0.38);
+}
+
+body[data-theme="paper-night"] {
+  --am-bg: #141210;
+  --am-bg-elevated: #1c1916;
+  --am-bg-hover: rgba(244, 232, 212, 0.07);
+  --am-ink: #f1e9dc;
+  --am-ink-muted: #b0a493;
+  --am-border: rgba(244, 232, 212, 0.11);
+  --am-border-strong: rgba(244, 232, 212, 0.2);
+  --am-accent: #c9a679;
+  --am-accent-bright: #e3c8a1;
+  --am-accent-soft: rgba(201, 166, 121, 0.14);
+  --am-accent-border: rgba(201, 166, 121, 0.36);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .am-worldline-flash,
+  .am-speaking-halo,
+  .am-wave-bars i,
+  .am-focus-banner {
+    animation: none !important;
+  }
 }

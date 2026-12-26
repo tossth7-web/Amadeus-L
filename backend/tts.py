@@ -42,6 +42,48 @@ def _spoken(text: str) -> str:
         return text
 
 
+def _mood_voice_params() -> tuple[float, float]:
+    """Subtle mood- & time-linked GPT-SoVITS speed_factor and temperature.
+
+    Fail-soft: always stays within tight natural bounds so voice stays steady.
+    Set AMADEUS_MOOD_VOICE=0 to force fixed (1.0, 0.7).
+    """
+    speed = 1.0
+    temp = 0.7
+    if os.getenv("AMADEUS_MOOD_VOICE", "1").strip() == "0":
+        return speed, temp
+    try:
+        from datetime import datetime
+        import feelings
+
+        f = feelings.current() or {}
+        mood = float(f.get("mood") or 0.0)
+        irritation = float(f.get("irritation") or 0.0)
+        worry = float(f.get("worry") or 0.0)
+        playfulness = float(f.get("playfulness") or 0.0)
+
+        if irritation >= 35.0:
+            speed += 0.04
+            temp += 0.05
+        elif mood >= 35.0 or playfulness >= 35.0:
+            speed += 0.03
+            temp += 0.06
+        elif mood <= -35.0 or worry >= 35.0:
+            speed -= 0.04
+            temp -= 0.04
+
+        now = datetime.now()
+        if (now.hour == 23 and now.minute >= 30) or now.hour < 6:
+            speed -= 0.05
+            temp -= 0.05
+    except Exception:
+        return 1.0, 0.7
+
+    speed = round(max(0.90, min(1.10, speed)), 2)
+    temp = round(max(0.58, min(0.82, temp)), 2)
+    return speed, temp
+
+
 def _request_payload(text: str, lang: str = "ja") -> dict:
     """The engine request for one line. `lang` is the VOICE language
     (voice_lang.py): text_lang carries it; the Japanese name/number
@@ -50,6 +92,7 @@ def _request_payload(text: str, lang: str = "ja") -> dict:
     (verified by ear 2026-11-20) - do not change it."""
     if not REF_WAV.exists():
         raise FileNotFoundError(f"Reference audio not found: {REF_WAV}")
+    speed_factor, temperature = _mood_voice_params()
     return {
         "text": _spoken(text) if lang == "ja" else (text or ""),
         "text_lang": lang,
@@ -60,13 +103,11 @@ def _request_payload(text: str, lang: str = "ja") -> dict:
         "batch_size": 1,
         "batch_threshold": 0.75,
         "split_bucket": True,
-        "speed_factor": 1.0,
+        "speed_factor": speed_factor,
         "fragment_interval": 0.15,
         "seed": -1,
-        # Steadier delivery (picked by ear 2026-10-16, setting "B"): the
-        # engine defaults (temperature 1, top_k 15) let short lines swing
-        # muted or high-pitched between takes. Still random per line.
-        "temperature": 0.7,
+        # Base steadier delivery (speed/temperature gently modulated by mood & time).
+        "temperature": temperature,
         "top_k": 10,
         "media_type": "wav",
         "parallel_infer": True,
